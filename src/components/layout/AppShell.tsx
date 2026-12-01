@@ -12,6 +12,7 @@ import {
   Settings2,
   Sprout,
   Truck,
+  Wrench,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getRoleNavItems, type NavTabId } from '../../auth/permissions';
@@ -62,6 +63,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     currentUser,
     activeTab,
     setActiveTab,
+    setAdminMgmtTab,
+    setMaintenanceMode,
     switchDemoRole,
     resetDemoData,
   } = useHarvestFlow();
@@ -70,6 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [disableMaintConfirmOpen, setDisableMaintConfirmOpen] = useState(false);
   const [showDemoBar, setShowDemoBar] = useState(true);
 
   const navItems = getRoleNavItems(currentRole);
@@ -147,6 +151,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="rounded-lg px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-200/50"
               >
                 {t('app.demoBannerHide')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Maintenance Mode Active Banner */}
+      {currentRole === 'admin' && state.settings.maintenanceMode && (
+        <div
+          role="status"
+          className="border-b border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 text-amber-950"
+        >
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="flex items-start gap-2.5 sm:items-center">
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white shadow-2xs sm:mt-0">
+                <Wrench className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-950">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-red-600" />
+                    {t('admin.maintenanceActiveBanner')}
+                  </span>
+                </div>
+                <p className="text-xs text-amber-900">{t('admin.maintenanceActiveBannerHint')}</p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminMgmtTab('settings');
+                  setActiveTab('management');
+                }}
+                className="inline-flex min-h-8 items-center rounded-lg border border-amber-900/20 bg-white px-3 text-xs font-semibold text-amber-950 transition hover:bg-amber-100/70"
+              >
+                {t('admin.maintenanceBannerSettings')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDisableMaintConfirmOpen(true)}
+                className="inline-flex min-h-8 items-center rounded-lg bg-[#1b5e20] px-3 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#144718]"
+              >
+                {t('admin.maintenanceBannerDisable')}
               </button>
             </div>
           </div>
@@ -330,6 +379,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           setResetConfirmOpen(false);
         }}
         onCancel={() => setResetConfirmOpen(false)}
+      />
+
+      <ConfirmModal
+        open={disableMaintConfirmOpen}
+        title={t('admin.maintenanceConfirmDisableTitle')}
+        body={t('admin.maintenanceConfirmDisableBody')}
+        onConfirm={() => {
+          void setMaintenanceMode(false);
+          setDisableMaintConfirmOpen(false);
+        }}
+        onCancel={() => setDisableMaintConfirmOpen(false)}
       />
 
       <ToastRegion />

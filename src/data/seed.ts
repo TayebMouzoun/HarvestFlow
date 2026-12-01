@@ -85,6 +85,7 @@ export function createInitialSeedState(): HarvestFlowState {
       reminderIntervalMinutes: 60,
       transportPrepThresholdPct: 70,
       productSuggestions: [...PRODUCT_SUGGESTIONS],
+      maintenanceMode: false,
     },
     farms: [
       {

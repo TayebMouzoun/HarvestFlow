@@ -59,6 +59,8 @@ interface SettingsRow {
   harvest_reminder_interval_minutes: number;
   transport_prep_alert_threshold_pct: number;
   product_suggestions?: string[] | null;
+  maintenance_mode?: boolean | null;
+  maintenance_enabled_at?: string | null;
 }
 
 interface OrderRow {
@@ -238,6 +240,8 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
     productSuggestions: Array.isArray(settingsRow?.product_suggestions)
       ? settingsRow.product_suggestions
       : [...PRODUCT_SUGGESTIONS],
+    maintenanceMode: Boolean(settingsRow?.maintenance_mode),
+    maintenanceEnabledAt: settingsRow?.maintenance_enabled_at ?? undefined,
   };
 
   const progressByAlloc = new Map<string, HarvestProgressRecord[]>();
@@ -479,6 +483,15 @@ export async function rpcAdminUpdateProductSuggestions(products: string[]): Prom
     p_products: products,
   });
   if (error) throw error;
+}
+
+export async function rpcAdminSetMaintenanceMode(enabled: boolean): Promise<boolean> {
+  const client = requireClient();
+  const { data, error } = await client.rpc('rpc_admin_set_maintenance_mode', {
+    p_enabled: enabled,
+  });
+  if (error) throw error;
+  return Boolean(data);
 }
 
 export async function rpcMarkNotificationRead(id: string): Promise<void> {

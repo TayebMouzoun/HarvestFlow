@@ -14,6 +14,7 @@ import { ViewerView } from './features/viewer/ViewerView';
 import { AdminView } from './features/admin/AdminView';
 import { NotificationsPage } from './components/shared/NotificationsPage';
 import { HistoryPage } from './components/shared/HistoryPage';
+import { MaintenanceScreen } from './components/shared/MaintenanceScreen';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -105,7 +106,7 @@ function AuthorizedContent() {
 
 function AppRouter() {
   const { t } = useTranslation();
-  const { backendMode, authLoading, isAuthenticated } = useHarvestFlow();
+  const { backendMode, authLoading, isAuthenticated, currentRole, state } = useHarvestFlow();
 
   if (authLoading) {
     return (
@@ -120,6 +121,11 @@ function AppRouter() {
 
   if (!isAuthenticated) {
     return backendMode === 'supabase' ? <SupabaseLoginView /> : <DemoLoginView />;
+  }
+
+  // Maintenance Mode: replace full UI for all non-admin roles while keeping Admin unlocked
+  if (state.settings.maintenanceMode && currentRole !== 'admin') {
+    return <MaintenanceScreen />;
   }
 
   return (

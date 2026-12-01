@@ -393,6 +393,35 @@ export const es: TranslationDict = {
     settingsSavedToast: 'Ajustes de cosecha guardados.',
     historyTitle: 'Historial operativo',
     historySubtitle: 'Registro cronológico de acciones principales y cambios de configuración.',
+    maintenanceTitle: 'Modo Mantenimiento',
+    maintenanceSubtitle:
+      'Reemplaza temporalmente la interfaz de los empleados por una pantalla de mantenimiento y bloquea cualquier cambio operativo en la base de datos.',
+    maintenanceStatusOn: 'Activo - Pantalla de mantenimiento visible para los usuarios',
+    maintenanceStatusOff: 'Desactivado - Aplicación funcionando normalmente',
+    maintenanceEnableBtn: 'Activar mantenimiento',
+    maintenanceDisableBtn: 'Desactivar mantenimiento',
+    maintenanceConfirmEnableTitle: '¿Activar el modo mantenimiento?',
+    maintenanceConfirmEnableBody:
+      'Todos los usuarios no administradores verán de inmediato la pantalla de mantenimiento y no se podrán guardar pedidos ni avances hasta su reactivación.',
+    maintenanceConfirmDisableTitle: '¿Desactivar el modo mantenimiento?',
+    maintenanceConfirmDisableBody:
+      'Todos los usuarios recuperarán de inmediato el acceso normal a la aplicación.',
+    maintenanceEnabledToast: 'Modo mantenimiento activado. Solo el Administrador conserva el acceso.',
+    maintenanceDisabledToast: 'Modo mantenimiento desactivado. La aplicación vuelve a estar disponible.',
+    maintenanceActiveBanner: 'Modo Mantenimiento Activo',
+    maintenanceActiveBannerHint:
+      'Los demás usuarios ven la pantalla de mantenimiento. Tu acceso de Administrador sigue completo.',
+    maintenanceBannerSettings: 'Ajustes',
+    maintenanceBannerDisable: 'Desactivar',
+  },
+  maintenance: {
+    headline: '¡Ups, {{name}}! Tayeb está trabajando en una pequeña actualización. 🛠️',
+    apology: 'La aplicación volverá a estar disponible en unos instantes.',
+    illustrationLabel: 'Tractor de Nature Growers avanzando por los campos',
+    refreshNow: 'Comprobar ahora',
+    switchAccount: 'Cambiar de cuenta',
+    backOnlineToast: '¡Mejora terminada! Bienvenido de nuevo a HarvestFlow.',
+    blockedActionToast: 'Modo mantenimiento activo: las modificaciones están suspendidas temporalmente.',
   },
   notifications: {
     title: 'Notificaciones',
@@ -468,6 +497,8 @@ export const es: TranslationDict = {
       admin_user_created: 'Admin: usuario «{{name}}» creado ({{role}})',
       admin_user_updated: 'Admin: usuario «{{name}}» actualizado ({{role}})',
       admin_user_toggled: 'Admin: cuenta «{{name}}» marcada {{status}}',
+      admin_maintenance_enabled: 'Admin: modo mantenimiento activado',
+      admin_maintenance_disabled: 'Admin: modo mantenimiento desactivado',
     },
   },
 };

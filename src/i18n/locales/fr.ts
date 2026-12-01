@@ -391,6 +391,35 @@ export const fr = {
     settingsSavedToast: 'Paramètres de récolte enregistrés.',
     historyTitle: 'Historique opérationnel',
     historySubtitle: 'Journal chronologique des actions clés et des changements de configuration.',
+    maintenanceTitle: 'Mode Maintenance',
+    maintenanceSubtitle:
+      'Remplace temporairement l’interface des employés par un écran de maintenance et bloque toute modification métier dans la base de données.',
+    maintenanceStatusOn: 'Actif - Écran de maintenance affiché aux utilisateurs',
+    maintenanceStatusOff: 'Désactivé - Application ouverte normalement',
+    maintenanceEnableBtn: 'Activer la maintenance',
+    maintenanceDisableBtn: 'Désactiver la maintenance',
+    maintenanceConfirmEnableTitle: 'Activer le mode maintenance ?',
+    maintenanceConfirmEnableBody:
+      'Tous les utilisateurs non-administrateurs verront immédiatement l’écran de maintenance et aucune action métier ne pourra être enregistrée jusqu’à la réouverture.',
+    maintenanceConfirmDisableTitle: 'Désactiver le mode maintenance ?',
+    maintenanceConfirmDisableBody:
+      'Tous les utilisateurs retrouveront immédiatement l’accès normal à l’application.',
+    maintenanceEnabledToast: 'Mode maintenance activé. Seul l’Administrateur conserve l’accès.',
+    maintenanceDisabledToast: 'Mode maintenance désactivé. L’application est de nouveau accessible.',
+    maintenanceActiveBanner: 'Mode Maintenance Actif',
+    maintenanceActiveBannerHint:
+      'Les autres utilisateurs voient l’écran de maintenance. Votre accès Administrateur reste complet.',
+    maintenanceBannerSettings: 'Paramètres',
+    maintenanceBannerDisable: 'Désactiver',
+  },
+  maintenance: {
+    headline: 'Oups {{name}} ! Tayeb travaille sur une petite mise à jour ! 🛠️',
+    apology: 'L’application sera de nouveau disponible dans quelques instants.',
+    illustrationLabel: 'Tracteur Nature Growers avançant dans les champs',
+    refreshNow: 'Vérifier maintenant',
+    switchAccount: 'Changer de compte',
+    backOnlineToast: 'La mise à jour est terminée ! Bon retour sur HarvestFlow.',
+    blockedActionToast: 'Mode maintenance actif : les modifications sont temporairement suspendues.',
   },
   notifications: {
     title: 'Notifications',
@@ -466,6 +495,8 @@ export const fr = {
       admin_user_created: 'Admin : utilisateur « {{name}} » créé ({{role}})',
       admin_user_updated: 'Admin : utilisateur « {{name}} » mis à jour ({{role}})',
       admin_user_toggled: 'Admin : compte « {{name}} » marqué {{status}}',
+      admin_maintenance_enabled: 'Admin : mode maintenance activé',
+      admin_maintenance_disabled: 'Admin : mode maintenance désactivé',
     },
   },
 };

@@ -13,6 +13,7 @@ import {
   fetchWorkspaceSnapshot,
   invokeAdminManageUsers,
   rpcAdminAddFarm,
+  rpcAdminSetMaintenanceMode,
   rpcAdminToggleFarmActive,
   rpcAdminUpdateFarm,
   rpcAdminUpdateHarvestSettings,
@@ -100,6 +101,7 @@ const EMPTY_SUPABASE_STATE: HarvestFlowState = {
     reminderIntervalMinutes: 60,
     transportPrepThresholdPct: 70,
     productSuggestions: [...PRODUCT_SUGGESTIONS],
+    maintenanceMode: false,
   },
   orders: [],
   notifications: [],
@@ -119,6 +121,10 @@ interface HarvestFlowContextValue {
   setActiveTab: (tab: NavTabId) => void;
   adminDepartment: DepartmentKey;
   setAdminDepartment: (dept: DepartmentKey) => void;
+  adminMgmtTab: 'farms' | 'settings' | 'users';
+  setAdminMgmtTab: (tab: 'farms' | 'settings' | 'users') => void;
+  refreshWorkspace: () => Promise<void>;
+  setMaintenanceMode: (enabled: boolean) => Promise<boolean>;
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   reminderPopupNotifications: AppNotification[];
@@ -186,6 +192,7 @@ function loadDemoState(): HarvestFlowState {
             productSuggestions: Array.isArray(parsed.settings.productSuggestions)
               ? parsed.settings.productSuggestions
               : [...PRODUCT_SUGGESTIONS],
+            maintenanceMode: Boolean(parsed.settings.maintenanceMode),
           },
           users,
         };
@@ -254,6 +261,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
   );
   const [activeTab, setActiveTabState] = useState<NavTabId>('dashboard');
   const [adminDepartment, setAdminDepartmentState] = useState<DepartmentKey>('commercial');
+  const [adminMgmtTab, setAdminMgmtTab] = useState<'farms' | 'settings' | 'users'>('farms');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [reminderPopupNotifications, setReminderPopupNotifications] = useState<AppNotification[]>(
     [],
@@ -263,6 +271,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
   supabaseUserRef.current = supabaseUser;
   const seenNotificationIdsRef = useRef<Set<string> | null>(null);
   const lastTrackedUserIdRef = useRef<string | null>(null);
+  const prevMaintenanceRef = useRef<boolean>(false);
 
   const resolvedUser =
     backendMode === 'supabase'
@@ -338,6 +347,11 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     }
 
     if (currentRole === 'viewer') return;
+    // Suppress popups/toasts for non-admins while maintenance screen is displayed
+    if (state.settings.maintenanceMode && currentRole !== 'admin') {
+      setReminderPopupNotifications([]);
+      return;
+    }
 
     const relevant = incoming.filter((n) => !n.isRead && n.targetRole === currentRole);
     if (relevant.length === 0) return;
@@ -366,7 +380,16 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
               : 'info';
       pushToast(`${title} - ${body}`, tone, 6500);
     }
-  }, [isAuthenticated, authLoading, currentUser.id, currentRole, state.notifications, pushToast, t]);
+  }, [
+    isAuthenticated,
+    authLoading,
+    currentUser.id,
+    currentRole,
+    state.notifications,
+    state.settings.maintenanceMode,
+    pushToast,
+    t,
+  ]);
 
   // Sync i18next & <html lang>
   useEffect(() => {
@@ -450,7 +473,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     };
   }, [backendMode, pushToast, refreshSupabaseData, t]);
 
-  // Supabase Realtime sync across devices
+  // Supabase Realtime sync across devices + immediate maintenance propagation
   useEffect(() => {
     const client = supabase;
     if (backendMode !== 'supabase' || !client || !supabaseUser) return;
@@ -469,18 +492,88 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'farm_allocations' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'farms' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'harvest_progress_steps' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, scheduleRefresh)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'app_settings' },
+        (payload) => {
+          const nextRow = payload.new as
+            | { maintenance_mode?: boolean; maintenance_enabled_at?: string | null }
+            | undefined;
+          if (nextRow && typeof nextRow.maintenance_mode === 'boolean') {
+            setState((prev) => ({
+              ...prev,
+              settings: {
+                ...prev.settings,
+                maintenanceMode: Boolean(nextRow.maintenance_mode),
+                maintenanceEnabledAt: nextRow.maintenance_enabled_at ?? undefined,
+              },
+            }));
+          }
+          scheduleRefresh();
+        },
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notification_reads' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_events' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRefresh)
       .subscribe();
 
+    const handleResumeSync = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshSupabaseData();
+      }
+    };
+    window.addEventListener('focus', handleResumeSync);
+    window.addEventListener('online', handleResumeSync);
+    document.addEventListener('visibilitychange', handleResumeSync);
+
     return () => {
       if (debounceTimer) window.clearTimeout(debounceTimer);
+      window.removeEventListener('focus', handleResumeSync);
+      window.removeEventListener('online', handleResumeSync);
+      document.removeEventListener('visibilitychange', handleResumeSync);
       void client.removeChannel(channel);
     };
   }, [backendMode, supabaseUser?.id, refreshSupabaseData]);
+
+  // Resilient fallback poll while on the Maintenance Screen (handles paused mobile WebSockets)
+  useEffect(() => {
+    if (
+      backendMode !== 'supabase' ||
+      !isAuthenticated ||
+      !state.settings.maintenanceMode ||
+      currentRole === 'admin'
+    ) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      void refreshSupabaseData();
+    }, 12_000);
+
+    return () => window.clearInterval(timer);
+  }, [
+    backendMode,
+    isAuthenticated,
+    state.settings.maintenanceMode,
+    currentRole,
+    refreshSupabaseData,
+  ]);
+
+  // Welcome-back toast & popup cleanup when maintenance transitions
+  useEffect(() => {
+    const active = state.settings.maintenanceMode;
+    const wasActive = prevMaintenanceRef.current;
+    prevMaintenanceRef.current = active;
+
+    if (active && currentRole !== 'admin') {
+      setReminderPopupNotifications([]);
+    }
+
+    if (isAuthenticated && !authLoading && currentRole !== 'admin' && wasActive && !active) {
+      pushToast(t('maintenance.backOnlineToast'), 'success', 5500);
+    }
+  }, [state.settings.maintenanceMode, isAuthenticated, authLoading, currentRole, pushToast, t]);
 
   // Demo mode localStorage persistence
   useEffect(() => {
@@ -595,10 +688,33 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
   };
 
   const guardPermission = (permission: Permission): boolean => {
+    if (state.settings.maintenanceMode && currentRole !== 'admin') {
+      pushToast(t('maintenance.blockedActionToast'), 'warning');
+      return false;
+    }
     if (hasPermission(permission)) return true;
     pushToast(t('app.unauthorizedAction'), 'warning');
     return false;
   };
+
+  const handleSupabaseMutationError = useCallback(
+    (err: unknown) => {
+      const msg = extractErrorMessage(err);
+      if (msg.includes('MAINTENANCE_MODE_ACTIVE')) {
+        pushToast(t('maintenance.blockedActionToast'), 'warning');
+        void refreshSupabaseData();
+        return;
+      }
+      pushToast(t('auth.serverError', { message: msg }), 'warning');
+    },
+    [pushToast, refreshSupabaseData, t],
+  );
+
+  const refreshWorkspace = useCallback(async () => {
+    if (backendMode === 'supabase') {
+      await refreshSupabaseData();
+    }
+  }, [backendMode, refreshSupabaseData]);
 
   const setActiveTab = (tab: NavTabId) => {
     if ((tab === 'departments' || tab === 'management') && currentRole !== 'admin') {
@@ -694,7 +810,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           pushToast(t('commercial.createdSuccess', { ref: reference }), 'success');
           return refreshSupabaseData();
         })
-        .catch((err) => pushToast(t('auth.serverError', { message: extractErrorMessage(err) }), 'warning'));
+        .catch(handleSupabaseMutationError);
       return;
     }
 
@@ -763,7 +879,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     if (backendMode === 'supabase') {
       void rpcSaveOrderAllocations(orderId, items)
         .then(() => refreshSupabaseData())
-        .catch((err) => pushToast(t('auth.serverError', { message: extractErrorMessage(err) }), 'warning'));
+        .catch(handleSupabaseMutationError);
       return;
     }
 
@@ -830,7 +946,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           pushToast(t('harvest.harvestStartedToast', { ref: targetOrder.reference }), 'success');
           return refreshSupabaseData();
         })
-        .catch((err) => pushToast(t('auth.serverError', { message: extractErrorMessage(err) }), 'warning'));
+        .catch(handleSupabaseMutationError);
       return;
     }
 
@@ -904,7 +1020,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           pushToast(t('harvest.progressUpdatedToast', { farm: farmName, pct: newPct }), 'success');
           return refreshSupabaseData();
         })
-        .catch((err) => pushToast(t('auth.serverError', { message: extractErrorMessage(err) }), 'warning'));
+        .catch(handleSupabaseMutationError);
       return;
     }
 
@@ -1056,9 +1172,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           );
           return refreshSupabaseData();
         })
-        .catch((err) =>
-          pushToast(t('auth.serverError', { message: extractErrorMessage(err) }), 'warning'),
-        );
+        .catch(handleSupabaseMutationError);
       return;
     }
 
@@ -1164,7 +1278,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           }
           return refreshSupabaseData();
         })
-        .catch((err) => pushToast(t('auth.serverError', { message: extractErrorMessage(err) }), 'warning'));
+        .catch(handleSupabaseMutationError);
       return;
     }
 
@@ -1236,7 +1350,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           pushToast(t('transport.doneToast', { farm: farmName, ref: order.reference }), 'success');
           return refreshSupabaseData();
         })
-        .catch((err) => pushToast(t('auth.serverError', { message: extractErrorMessage(err) }), 'warning'));
+        .catch(handleSupabaseMutationError);
       return;
     }
 
@@ -1309,7 +1423,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           }
           return refreshSupabaseData();
         })
-        .catch((err) => pushToast(t('auth.serverError', { message: extractErrorMessage(err) }), 'warning'));
+        .catch(handleSupabaseMutationError);
       return;
     }
 
@@ -1508,7 +1622,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           pushToast(t('admin.farmStatusToast', { name: target.name, status: statusLabel }), 'info');
           return refreshSupabaseData();
         })
-        .catch((err) => pushToast(t('auth.serverError', { message: extractErrorMessage(err) }), 'warning'));
+        .catch(handleSupabaseMutationError);
       return;
     }
 
@@ -1562,6 +1676,8 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       reminderIntervalMinutes: safeInterval,
       transportPrepThresholdPct: safeThreshold,
       productSuggestions: cleanedProducts,
+      maintenanceMode: state.settings.maintenanceMode,
+      maintenanceEnabledAt: state.settings.maintenanceEnabledAt,
     };
 
     const productsChanged =
@@ -1611,6 +1727,61 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     }));
 
     pushToast(t('admin.settingsSavedToast'), 'success');
+  };
+
+  const setMaintenanceMode = async (enabled: boolean): Promise<boolean> => {
+    if (!guardPermission('admin.manage_settings')) return false;
+
+    if (backendMode === 'supabase') {
+      try {
+        const nextEnabled = await rpcAdminSetMaintenanceMode(enabled);
+        pushToast(
+          nextEnabled ? t('admin.maintenanceEnabledToast') : t('admin.maintenanceDisabledToast'),
+          nextEnabled ? 'warning' : 'success',
+        );
+        await refreshSupabaseData();
+        return true;
+      } catch (err) {
+        const msg = extractErrorMessage(err);
+        if (msg.includes('rpc_admin_set_maintenance_mode')) {
+          pushToast(
+            'Run supabase/migrations/0005_maintenance_mode.sql in Supabase SQL Editor to enable Maintenance Mode.',
+            'warning',
+          );
+        } else {
+          pushToast(t('auth.serverError', { message: msg }), 'warning');
+        }
+        return false;
+      }
+    }
+
+    const now = new Date().toISOString();
+    const hist: HistoryEvent = {
+      id: makeId('hist'),
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      actionKey: enabled
+        ? 'history.actions.admin_maintenance_enabled'
+        : 'history.actions.admin_maintenance_disabled',
+      params: {},
+      occurredAt: now,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        maintenanceMode: enabled,
+        maintenanceEnabledAt: enabled ? now : undefined,
+      },
+      history: [hist, ...prev.history],
+    }));
+
+    pushToast(
+      enabled ? t('admin.maintenanceEnabledToast') : t('admin.maintenanceDisabledToast'),
+      enabled ? 'warning' : 'success',
+    );
+    return true;
   };
 
   // ---- Admin User Management Mutations ----
@@ -1858,6 +2029,10 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       setActiveTab,
       adminDepartment,
       setAdminDepartment,
+      adminMgmtTab,
+      setAdminMgmtTab,
+      refreshWorkspace,
+      setMaintenanceMode,
       toasts,
       dismissToast,
       reminderPopupNotifications,
@@ -1900,6 +2075,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       userLanguages,
       activeTab,
       adminDepartment,
+      adminMgmtTab,
       toasts,
       reminderPopupNotifications,
     ],

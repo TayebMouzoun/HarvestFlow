@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -15,6 +15,7 @@ import {
   Truck,
   UserPlus,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +24,7 @@ import { useHarvestFlow } from '../../context/HarvestFlowContext';
 import type { DemoUser, Farm, Language, Order, UserRole } from '../../types/domain';
 import { formatKg } from '../../utils/format';
 import { OrderStatusBadge, PriorityBadge } from '../../components/ui/Badges';
+import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
 import { CommercialView } from '../commercial/CommercialView';
@@ -31,7 +33,6 @@ import { TransportView } from '../transport/TransportView';
 import { WarehouseView } from '../warehouse/WarehouseView';
 
 type AdminMode = 'dashboard' | 'departments' | 'management';
-type ManagementSubTab = 'farms' | 'settings' | 'users';
 
 const ALL_USER_ROLES: UserRole[] = [
   'commercial',
@@ -60,11 +61,14 @@ export function AdminView({ mode }: { mode: AdminMode }) {
     language,
     adminDepartment,
     setAdminDepartment,
+    adminMgmtTab: mgmtTab,
+    setAdminMgmtTab: setMgmtTab,
     setActiveTab,
     addFarm,
     updateFarm,
     toggleFarmActive,
     updateHarvestSettings,
+    setMaintenanceMode,
     addUser,
     updateUser,
     toggleUserActive,
@@ -72,8 +76,9 @@ export function AdminView({ mode }: { mode: AdminMode }) {
     getUserSavedLanguage,
   } = useHarvestFlow();
 
-  const [mgmtTab, setMgmtTab] = useState<ManagementSubTab>('farms');
   const [historyOrder, setHistoryOrder] = useState<Order | null>(null);
+  const [maintConfirmTarget, setMaintConfirmTarget] = useState<boolean | null>(null);
+  const [maintBusy, setMaintBusy] = useState(false);
 
   // User Create / Edit Modal state
   const [userModalOpen, setUserModalOpen] = useState(false);
@@ -177,6 +182,21 @@ export function AdminView({ mode }: { mode: AdminMode }) {
     setMgmtTab('settings');
   };
 
+  useEffect(() => {
+    if (mgmtTab === 'settings') {
+      setStepsDraft(state.settings.progressSteps);
+      setProductsDraft(state.settings.productSuggestions);
+      setReminderInterval(String(state.settings.reminderIntervalMinutes));
+      setPrepThreshold(String(state.settings.transportPrepThresholdPct));
+    }
+  }, [
+    mgmtTab,
+    state.settings.progressSteps,
+    state.settings.productSuggestions,
+    state.settings.reminderIntervalMinutes,
+    state.settings.transportPrepThresholdPct,
+  ]);
+
   const handleAddFarm = async (e: React.FormEvent) => {
     e.preventDefault();
     setFarmError(null);
@@ -248,6 +268,8 @@ export function AdminView({ mode }: { mode: AdminMode }) {
       reminderIntervalMinutes: Number(reminderInterval) || 60,
       transportPrepThresholdPct: Number(prepThreshold) || 70,
       productSuggestions: productsDraft,
+      maintenanceMode: state.settings.maintenanceMode,
+      maintenanceEnabledAt: state.settings.maintenanceEnabledAt,
     });
   };
 
@@ -601,12 +623,108 @@ export function AdminView({ mode }: { mode: AdminMode }) {
         </div>
       )}
 
-      {/* Harvest & Reminder Settings */}
+      {/* Maintenance Mode + Harvest & Reminder Settings */}
       {mgmtTab === 'settings' && (
-        <form
-          onSubmit={handleSaveSettings}
-          className="space-y-6 rounded-2xl border border-emerald-900/10 bg-white p-5 sm:p-7"
-        >
+        <div className="space-y-6">
+          {/* Administrator-Only Maintenance Mode Card */}
+          <section
+            aria-labelledby="maintenance-mode-title"
+            className={`rounded-2xl border p-5 transition sm:p-7 ${
+              state.settings.maintenanceMode
+                ? 'border-amber-300 bg-amber-50/70 ring-1 ring-amber-400/30'
+                : 'border-emerald-900/10 bg-white'
+            }`}
+          >
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3.5">
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                    state.settings.maintenanceMode
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'bg-emerald-50 text-[#1b5e20]'
+                  }`}
+                >
+                  <Wrench className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2
+                      id="maintenance-mode-title"
+                      className="text-lg font-semibold text-[#1a241e]"
+                    >
+                      {t('admin.maintenanceTitle')}
+                    </h2>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        state.settings.maintenanceMode
+                          ? 'bg-amber-200/80 text-amber-950'
+                          : 'bg-emerald-50 text-[#1b5e20]'
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          state.settings.maintenanceMode
+                            ? 'animate-pulse bg-red-600'
+                            : 'bg-emerald-600'
+                        }`}
+                      />
+                      {state.settings.maintenanceMode ? 'ON' : 'OFF'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-[#5a6b60]">{t('admin.maintenanceSubtitle')}</p>
+                  <p
+                    className={`mt-2 text-xs font-semibold ${
+                      state.settings.maintenanceMode ? 'text-amber-950' : 'text-[#435349]'
+                    }`}
+                  >
+                    {state.settings.maintenanceMode
+                      ? t('admin.maintenanceStatusOn')
+                      : t('admin.maintenanceStatusOff')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-3">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={state.settings.maintenanceMode}
+                  aria-label={t('admin.maintenanceTitle')}
+                  disabled={maintBusy}
+                  onClick={() => setMaintConfirmTarget(!state.settings.maintenanceMode)}
+                  className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b5e20] disabled:opacity-60 ${
+                    state.settings.maintenanceMode ? 'bg-amber-600' : 'bg-gray-300'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5.5 w-5.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                      state.settings.maintenanceMode ? 'translate-x-6' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={maintBusy}
+                  onClick={() => setMaintConfirmTarget(!state.settings.maintenanceMode)}
+                  className={`inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-xs font-bold shadow-2xs transition active:scale-95 disabled:opacity-60 sm:text-sm ${
+                    state.settings.maintenanceMode
+                      ? 'bg-[#1b5e20] text-white hover:bg-[#144718]'
+                      : 'border border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100'
+                  }`}
+                >
+                  {state.settings.maintenanceMode
+                    ? t('admin.maintenanceDisableBtn')
+                    : t('admin.maintenanceEnableBtn')}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <form
+            onSubmit={handleSaveSettings}
+            className="space-y-6 rounded-2xl border border-emerald-900/10 bg-white p-5 sm:p-7"
+          >
           <div>
             <h2 className="text-lg font-semibold text-[#1a241e]">{t('admin.settingsTitle')}</h2>
             <p className="mt-1 text-sm text-[#5a6b60]">{t('admin.settingsSubtitle')}</p>
@@ -809,7 +927,8 @@ export function AdminView({ mode }: { mode: AdminMode }) {
               {t('common.save')}
             </button>
           </div>
-        </form>
+          </form>
+        </div>
       )}
 
       {/* Employees & Roles Management */}
@@ -1039,6 +1158,29 @@ export function AdminView({ mode }: { mode: AdminMode }) {
           </div>
         </form>
       </ModalDialog>
+
+      <ConfirmModal
+        open={maintConfirmTarget !== null}
+        title={
+          maintConfirmTarget
+            ? t('admin.maintenanceConfirmEnableTitle')
+            : t('admin.maintenanceConfirmDisableTitle')
+        }
+        body={
+          maintConfirmTarget
+            ? t('admin.maintenanceConfirmEnableBody')
+            : t('admin.maintenanceConfirmDisableBody')
+        }
+        tone={maintConfirmTarget ? 'danger' : 'primary'}
+        onConfirm={() => {
+          if (maintConfirmTarget === null) return;
+          const target = maintConfirmTarget;
+          setMaintConfirmTarget(null);
+          setMaintBusy(true);
+          void setMaintenanceMode(target).finally(() => setMaintBusy(false));
+        }}
+        onCancel={() => setMaintConfirmTarget(null)}
+      />
     </div>
   );
 }

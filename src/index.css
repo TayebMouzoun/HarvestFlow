@@ -81,3 +81,160 @@
   border: 0 !important;
   white-space: nowrap !important;
 }
+
+/* Refined maintenance scene motion */
+@keyframes hf-maintenance-tractor-drive {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(7px, -3px) rotate(-0.35deg);
+  }
+}
+
+@keyframes hf-maintenance-wheel-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hf-maintenance-exhaust-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 7px) scale(0.68);
+  }
+  28% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(19px, -22px) scale(1.3);
+  }
+}
+
+@keyframes hf-maintenance-field-flow {
+  to {
+    stroke-dashoffset: -72;
+  }
+}
+
+@keyframes hf-maintenance-cloud-drift {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(10px);
+  }
+}
+
+@keyframes hf-maintenance-sun-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 0.86;
+  }
+}
+
+@keyframes hf-maintenance-sprout-grow {
+  0%,
+  15% {
+    opacity: 0.35;
+    transform: scaleY(0.72);
+  }
+  42%,
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes hf-maintenance-dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.28;
+    transform: scale(0.82);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.hf-maintenance-tractor {
+  animation: hf-maintenance-tractor-drive 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.hf-maintenance-wheel {
+  animation: hf-maintenance-wheel-spin 2.8s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.hf-maintenance-exhaust {
+  animation: hf-maintenance-exhaust-rise 2.8s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.hf-maintenance-field-lines {
+  animation: hf-maintenance-field-flow 3.4s linear infinite;
+}
+
+.hf-maintenance-cloud {
+  animation: hf-maintenance-cloud-drift 7s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.hf-maintenance-sun {
+  animation: hf-maintenance-sun-pulse 3.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.hf-maintenance-sprout {
+  animation: hf-maintenance-sprout-grow 3.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.hf-maintenance-sprout-2 {
+  animation-delay: 0.55s;
+}
+
+.hf-maintenance-dot {
+  animation: hf-maintenance-dot-pulse 1.4s ease-in-out infinite;
+}
+
+.hf-maintenance-dot-2 {
+  animation-delay: 0.18s;
+}
+
+.hf-maintenance-dot-3 {
+  animation-delay: 0.36s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hf-maintenance-tractor,
+  .hf-maintenance-wheel,
+  .hf-maintenance-exhaust,
+  .hf-maintenance-field-lines,
+  .hf-maintenance-cloud,
+  .hf-maintenance-sun,
+  .hf-maintenance-sprout,
+  .hf-maintenance-dot {
+    animation: none !important;
+  }
+}

@@ -43,6 +43,8 @@ export interface HarvestSettings {
   reminderIntervalMinutes: number;
   transportPrepThresholdPct: number;
   productSuggestions: string[];
+  maintenanceMode: boolean;
+  maintenanceEnabledAt?: string;
 }
 
 export interface HarvestProgressRecord {
