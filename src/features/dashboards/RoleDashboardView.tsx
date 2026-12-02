@@ -191,9 +191,11 @@ function TeamOrdersOverview({
               <article
                 key={order.id}
                 className={`rounded-xl border p-4 ${
-                  order.priority === 'urgent' && order.status !== 'completed'
-                    ? 'border-red-200 bg-red-50/20'
-                    : 'border-emerald-900/10 bg-[#fafcfa]'
+                  order.shortfallFlagged && order.status !== 'completed'
+                    ? 'border-red-300 bg-red-50/30 ring-1 ring-red-500/15'
+                    : order.priority === 'urgent' && order.status !== 'completed'
+                      ? 'border-red-200 bg-red-50/20'
+                      : 'border-emerald-900/10 bg-[#fafcfa]'
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -774,7 +776,7 @@ export function RoleDashboardView() {
       (o) => o.forwardedToPurchaseKg > 0 || (o.purchases?.length ?? 0) > 0,
     );
     const awaitingBuyOrders = purchaseOrders.filter((o) => {
-      if (o.status === 'completed') return false;
+      if (o.status === 'completed' || o.shortfallFlagged) return false;
       const bought = (o.purchases ?? []).reduce((s, p) => s + p.quantityKg, 0);
       return bought < o.forwardedToPurchaseKg || (o.purchases ?? []).some((p) => p.status === 'sourcing');
     });

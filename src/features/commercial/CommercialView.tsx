@@ -363,9 +363,11 @@ export function CommercialView() {
                   <article
                     key={order.id}
                     className={`rounded-2xl border bg-white p-5 shadow-2xs transition ${
-                      order.priority === 'urgent' && order.status !== 'completed'
-                        ? 'border-red-200 ring-1 ring-red-500/10'
-                        : 'border-emerald-900/10'
+                      order.shortfallFlagged && order.status !== 'completed'
+                        ? 'border-red-300 ring-1 ring-red-500/20'
+                        : order.priority === 'urgent' && order.status !== 'completed'
+                          ? 'border-red-200 ring-1 ring-red-500/10'
+                          : 'border-emerald-900/10'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">

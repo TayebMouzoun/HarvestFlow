@@ -60,9 +60,13 @@ export function PurchaseAgentView() {
 
     const active = relevant
       .filter((o) => {
+        if (o.status === 'completed') return false;
+        if (o.shortfallFlagged) {
+          return o.purchases.some((p) => p.status === 'sourcing');
+        }
         const bought = o.purchases.reduce((s, p) => s + p.quantityKg, 0);
         const anyUndone = o.purchases.some((p) => !p.receivedDone);
-        return o.status !== 'completed' && (bought < o.forwardedToPurchaseKg || anyUndone);
+        return bought < o.forwardedToPurchaseKg || anyUndone;
       })
       .sort(sortByUrgent);
 
@@ -74,12 +78,10 @@ export function PurchaseAgentView() {
   }, [state.orders]);
 
   const openPurchaseModal = (order: Order) => {
-    const purchased = order.purchases.reduce((s, p) => s + p.quantityKg, 0);
-    const remaining = Math.max(0, order.forwardedToPurchaseKg - purchased);
     setPurchaseRows([
       {
         supplierName: '',
-        quantity: remaining > 0 ? String(remaining) : '',
+        quantity: '',
         notes: '',
       },
     ]);
@@ -104,7 +106,7 @@ export function PurchaseAgentView() {
       ...prev,
       {
         supplierName: '',
-        quantity: modalRemainingQty > 0 ? String(modalRemainingQty) : '',
+        quantity: '',
         notes: '',
       },
     ]);
@@ -185,10 +187,12 @@ export function PurchaseAgentView() {
     return (
       <article
         key={order.id}
-        className={`rounded-2xl border bg-white p-5 shadow-2xs ${
-          order.priority === 'urgent' && !isDoneSection
-            ? 'border-red-200 ring-1 ring-red-500/10'
-            : 'border-emerald-900/10'
+        className={`rounded-2xl border p-5 shadow-2xs ${
+          order.shortfallFlagged
+            ? 'border-red-300 bg-red-50/15 ring-1 ring-red-500/20'
+            : order.priority === 'urgent' && !isDoneSection
+              ? 'border-red-200 bg-white ring-1 ring-red-500/10'
+              : 'border-emerald-900/10 bg-white'
         }`}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -197,6 +201,12 @@ export function PurchaseAgentView() {
               <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
               <PriorityBadge priority={order.priority} />
               <OrderStatusBadge status={order.status} />
+              {order.shortfallFlagged && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  {t('purchase.closedShortfallBadge')}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 ring-1 ring-amber-600/20">
                 <Truck className="h-3.5 w-3.5" />
                 {t('sourcing.directDeliveryBadge')}
@@ -336,7 +346,7 @@ export function PurchaseAgentView() {
         )}
 
         {/* Actions */}
-        {!isDoneSection && (
+        {!isDoneSection && !order.shortfallFlagged && (
           <div className="mt-4 flex flex-wrap gap-2.5 border-t border-emerald-900/8 pt-4">
             {remainingToBuy > 0 && (
               <button
@@ -466,6 +476,13 @@ export function PurchaseAgentView() {
               </div>
             </div>
 
+            {/* Live Sourcing Breakdown Chart updating as the agent splits across providers */}
+            <SourcingBreakdownBar
+              order={addingOrder}
+              language={language}
+              extraPurchaseKg={draftPurchasedSum}
+            />
+
             <p className="rounded-xl bg-emerald-50/70 px-3.5 py-2 text-xs text-[#435349]">
               {t('purchase.multiSupplierHint')}
             </p>
@@ -519,19 +536,48 @@ export function PurchaseAgentView() {
                     </div>
 
                     <div className="flex items-end gap-2">
-                      <div className="w-full sm:w-36">
-                        <label
-                          htmlFor={`purchase-qty-${idx}`}
-                          className="block text-xs font-medium text-[#1a241e]"
-                        >
-                          {t('purchase.quantityLabel')} <span className="text-red-600">*</span>
-                        </label>
+                      <div className="w-full sm:w-44">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <label
+                            htmlFor={`purchase-qty-${idx}`}
+                            className="block text-xs font-medium text-[#1a241e]"
+                          >
+                            {t('purchase.quantityLabel')} <span className="text-red-600">*</span>
+                          </label>
+                          {modalRemainingQty > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const currentVal = Math.max(0, Math.round(Number(row.quantity) || 0));
+                                const fillVal = currentVal + modalRemainingQty;
+                                setPurchaseRows((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx ? { ...r, quantity: String(fillVal) } : r,
+                                  ),
+                                );
+                                if (formError) setFormError(null);
+                              }}
+                              className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-[#1b5e20] ring-1 ring-emerald-700/15 hover:bg-emerald-100"
+                            >
+                              {t('purchase.fillAllButton', {
+                                qty: formatKg(
+                                  Math.max(0, Math.round(Number(row.quantity) || 0)) +
+                                    modalRemainingQty,
+                                  language,
+                                ),
+                              })}
+                            </button>
+                          )}
+                        </div>
                         <input
                           id={`purchase-qty-${idx}`}
                           type="number"
                           inputMode="numeric"
                           min={1}
                           value={row.quantity}
+                          placeholder={
+                            modalRemainingQty > 0 ? String(modalRemainingQty) : undefined
+                          }
                           onChange={(e) => {
                             const val = e.target.value;
                             setPurchaseRows((prev) =>

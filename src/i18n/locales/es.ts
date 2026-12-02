@@ -156,6 +156,8 @@ export const es: TranslationDict = {
     forwardedToProducerBadge: '{{qty}} transferidos a Productores',
     forwardedToPurchaseBadge: '{{qty}} transferidos a Compras',
     shortfallAlertBadge: 'Alerta de abastecimiento',
+    shortfallIncompleteBadge: 'Misión incompleta',
+    shortfallMissing: 'Faltante (no comprado)',
   },
   common: {
     urgent: 'Urgente',
@@ -343,6 +345,8 @@ export const es: TranslationDict = {
     purchasedTotal: 'Comprado',
     remainingToBuy: 'Falta comprar',
     alreadyPurchasedLabel: 'Ya registrado',
+    fillAllButton: 'Todo ({{qty}})',
+    closedShortfallBadge: 'Compra cerrada (Faltante)',
     addFormTitle: 'Registrar compra a proveedor',
     addAnotherButton: 'Completar resto ({{remaining}})',
     addSupplierRowButton: 'Añadir proveedor (Falta: {{remaining}})',

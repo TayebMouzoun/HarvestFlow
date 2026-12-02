@@ -88,10 +88,12 @@ export function SourcingBreakdownBar({
   order,
   language,
   compact = false,
+  extraPurchaseKg = 0,
 }: {
   order: Order;
   language: Language;
   compact?: boolean;
+  extraPurchaseKg?: number;
 }) {
   const { t } = useTranslation();
 
@@ -101,7 +103,8 @@ export function SourcingBreakdownBar({
   const producerKg = order.allocations
     .filter((a) => a.allocationTier === 'producer')
     .reduce((sum, a) => sum + a.allocatedQtyKg, 0);
-  const purchaseKg = order.purchases.reduce((sum, p) => sum + p.quantityKg, 0);
+  const savedPurchaseKg = order.purchases.reduce((sum, p) => sum + p.quantityKg, 0);
+  const purchaseKg = savedPurchaseKg + Math.max(0, extraPurchaseKg);
   const coveredKg = ownKg + producerKg + purchaseKg;
   const uncoveredKg = Math.max(0, order.quantityKg - coveredKg);
 
@@ -118,10 +121,21 @@ export function SourcingBreakdownBar({
     order.quantityKg > 0 ? Math.min(100, (kg / order.quantityKg) * 100) : 0;
 
   return (
-    <div className="space-y-1.5 rounded-xl border border-emerald-900/8 bg-[#fafcfa] p-2.5 sm:p-3">
+    <div
+      className={`space-y-1.5 rounded-xl border p-2.5 sm:p-3 ${
+        order.shortfallFlagged
+          ? 'border-red-300 bg-red-50/40'
+          : 'border-emerald-900/8 bg-[#fafcfa]'
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#435349]">
         <span>{t('sourcing.title')}</span>
         <div className="flex flex-wrap items-center gap-1.5">
+          {order.shortfallFlagged && uncoveredKg > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">
+              {t('sourcing.shortfallIncompleteBadge')}
+            </span>
+          )}
           {order.shortfallFlagged && (
             <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-800">
               <AlertTriangle className="h-3 w-3" />
@@ -132,7 +146,7 @@ export function SourcingBreakdownBar({
       </div>
 
       {/* Stacked multi-source bar */}
-      <div className="flex h-2 w-full overflow-hidden rounded-full bg-gray-200">
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-gray-200">
         {ownKg > 0 && (
           <div
             className="h-full bg-[#1b5e20] transition-all duration-300"
@@ -152,6 +166,13 @@ export function SourcingBreakdownBar({
             className="h-full bg-amber-500 transition-all duration-300"
             style={{ width: `${pct(purchaseKg)}%` }}
             title={`${t('sourcing.externalPurchase')}: ${formatKg(purchaseKg, language)}`}
+          />
+        )}
+        {order.shortfallFlagged && uncoveredKg > 0 && (
+          <div
+            className="h-full bg-red-500 transition-all duration-300"
+            style={{ width: `${pct(uncoveredKg)}%` }}
+            title={`${t('sourcing.shortfallMissing')}: ${formatKg(uncoveredKg, language)}`}
           />
         )}
       </div>
@@ -176,28 +197,34 @@ export function SourcingBreakdownBar({
               {t('sourcing.externalPurchase')}: <strong className="text-[#1a241e]">{formatKg(purchaseKg, language)}</strong>
             </span>
           )}
-          {uncoveredKg > 0 && (
-            <span className="inline-flex items-center gap-1 font-medium text-amber-800">
-              <span className="h-2 w-2 rounded-full bg-gray-400" />
-              {t('sourcing.uncovered')}: <strong>{formatKg(uncoveredKg, language)}</strong>
-              {order.forwardedToPurchaseKg > 0 ? (
-                <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
-                  <ShoppingCart className="h-2.5 w-2.5" />
-                  {t('rolesShort.purchase_agent')}
-                </span>
-              ) : order.forwardedToProducerKg > 0 ? (
-                <span className="inline-flex items-center gap-0.5 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-900">
-                  <Users className="h-2.5 w-2.5" />
-                  {t('rolesShort.producer_manager')}
-                </span>
-              ) : null}
-            </span>
-          )}
+          {uncoveredKg > 0 &&
+            (order.shortfallFlagged ? (
+              <span className="inline-flex items-center gap-1 font-bold text-red-700">
+                <span className="h-2 w-2 rounded-full bg-red-600" />
+                {t('sourcing.shortfallMissing')}: <strong>{formatKg(uncoveredKg, language)}</strong>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 font-medium text-amber-800">
+                <span className="h-2 w-2 rounded-full bg-gray-400" />
+                {t('sourcing.uncovered')}: <strong>{formatKg(uncoveredKg, language)}</strong>
+                {order.forwardedToPurchaseKg > 0 ? (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                    <ShoppingCart className="h-2.5 w-2.5" />
+                    {t('rolesShort.purchase_agent')}
+                  </span>
+                ) : order.forwardedToProducerKg > 0 ? (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-900">
+                    <Users className="h-2.5 w-2.5" />
+                    {t('rolesShort.producer_manager')}
+                  </span>
+                ) : null}
+              </span>
+            ))}
         </div>
       )}
 
       {order.shortfallFlagged && order.shortfallNote && (
-        <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-800">
+        <p className="rounded-lg bg-red-100/70 px-2.5 py-1.5 text-xs font-semibold text-red-900">
           {order.shortfallNote}
         </p>
       )}

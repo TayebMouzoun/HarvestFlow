@@ -154,6 +154,8 @@ export const fr = {
     forwardedToProducerBadge: '{{qty}} transférés aux Producteurs',
     forwardedToPurchaseBadge: '{{qty}} transférés aux Achats',
     shortfallAlertBadge: 'Alerte approvisionnement',
+    shortfallIncompleteBadge: 'Mission incomplète',
+    shortfallMissing: 'Manquant (non acheté)',
   },
   common: {
     urgent: 'Urgent',
@@ -341,6 +343,8 @@ export const fr = {
     purchasedTotal: 'Acheté',
     remainingToBuy: 'Reste à acheter',
     alreadyPurchasedLabel: 'Déjà enregistré',
+    fillAllButton: 'Tout ({{qty}})',
+    closedShortfallBadge: 'Achat clôturé (Manquant)',
     addFormTitle: 'Enregistrer un achat fournisseur',
     addAnotherButton: 'Compléter le reste ({{remaining}})',
     addSupplierRowButton: 'Ajouter un fournisseur (Reste : {{remaining}})',
