@@ -1,22 +1,41 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Clock, History, PackageCheck, Truck } from 'lucide-react';
+import { CheckCircle2, Clock, History, PackageCheck, ShoppingCart, Truck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
-import type { FarmAllocation, Order } from '../../types/domain';
+import type { FarmAllocation, Order, PurchaseOrder } from '../../types/domain';
 import { formatDateTime, formatKg } from '../../utils/format';
-import { OrderStatusBadge, PriorityBadge } from '../../components/ui/Badges';
+import { FarmTypeBadge, OrderStatusBadge, PriorityBadge } from '../../components/ui/Badges';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
 
-interface DeliveryItem {
-  order: Order;
-  alloc: FarmAllocation;
-  farmName: string;
-}
+type DeliveryItem =
+  | {
+      kind: 'farm';
+      id: string;
+      order: Order;
+      alloc: FarmAllocation;
+      sourceName: string;
+      qtyKg: number;
+      dispatchedAt?: string;
+      receivedDone: boolean;
+      receivedAt?: string;
+    }
+  | {
+      kind: 'purchase';
+      id: string;
+      order: Order;
+      purchase: PurchaseOrder;
+      sourceName: string;
+      qtyKg: number;
+      dispatchedAt?: string;
+      receivedDone: boolean;
+      receivedAt?: string;
+    };
 
 export function WarehouseView() {
   const { t } = useTranslation();
-  const { state, language, confirmWarehouseReceived, getFarmName } = useHarvestFlow();
+  const { state, language, confirmWarehouseReceived, confirmPurchaseReceived, getFarmName } =
+    useHarvestFlow();
 
   const [confirmItem, setConfirmItem] = useState<DeliveryItem | null>(null);
   const [historyOrder, setHistoryOrder] = useState<Order | null>(null);
@@ -27,31 +46,45 @@ export function WarehouseView() {
       for (const alloc of order.allocations) {
         if (!alloc.pickupDone) continue;
         all.push({
+          kind: 'farm',
+          id: alloc.id,
           order,
           alloc,
-          farmName: getFarmName(alloc.farmId, alloc.farmNameSnapshot),
+          sourceName: getFarmName(alloc.farmId, alloc.farmNameSnapshot),
+          qtyKg: alloc.allocatedQtyKg,
+          dispatchedAt: alloc.pickupDoneAt,
+          receivedDone: alloc.receivedDone,
+          receivedAt: alloc.receivedDoneAt,
+        });
+      }
+
+      for (const purchase of order.purchases) {
+        if (purchase.status === 'sourcing') continue;
+        all.push({
+          kind: 'purchase',
+          id: purchase.id,
+          order,
+          purchase,
+          sourceName: purchase.supplierName,
+          qtyKg: purchase.quantityKg,
+          dispatchedAt: purchase.dispatchedAt ?? purchase.createdAt,
+          receivedDone: purchase.receivedDone,
+          receivedAt: purchase.receivedAt,
         });
       }
     }
 
     const incomingList = all
-      .filter((i) => !i.alloc.receivedDone)
+      .filter((i) => !i.receivedDone)
       .sort((a, b) => {
         if (a.order.priority === 'urgent' && b.order.priority !== 'urgent') return -1;
         if (a.order.priority !== 'urgent' && b.order.priority === 'urgent') return 1;
-        return (
-          new Date(b.alloc.pickupDoneAt ?? 0).getTime() -
-          new Date(a.alloc.pickupDoneAt ?? 0).getTime()
-        );
+        return new Date(b.dispatchedAt ?? 0).getTime() - new Date(a.dispatchedAt ?? 0).getTime();
       });
 
     const receivedList = all
-      .filter((i) => i.alloc.receivedDone)
-      .sort(
-        (a, b) =>
-          new Date(b.alloc.receivedDoneAt ?? 0).getTime() -
-          new Date(a.alloc.receivedDoneAt ?? 0).getTime(),
-      );
+      .filter((i) => i.receivedDone)
+      .sort((a, b) => new Date(b.receivedAt ?? 0).getTime() - new Date(a.receivedAt ?? 0).getTime());
 
     return { incoming: incomingList, received: receivedList };
   }, [state.orders, getFarmName]);
@@ -63,7 +96,7 @@ export function WarehouseView() {
         <p className="mt-1 text-sm text-[#5a6b60]">{t('warehouse.subtitle')}</p>
       </div>
 
-      {/* Expected deliveries */}
+      {/* Expected deliveries (Transport farm pickups + Direct supplier deliveries) */}
       <section className="space-y-3">
         <h2 className="flex items-center gap-2 text-base font-semibold text-[#1a241e]">
           <span>{t('warehouse.incomingSection')}</span>
@@ -80,7 +113,7 @@ export function WarehouseView() {
           <div className="grid gap-4">
             {incoming.map((item) => (
               <article
-                key={item.alloc.id}
+                key={item.id}
                 className={`rounded-2xl border bg-white p-5 shadow-2xs ${
                   item.order.priority === 'urgent'
                     ? 'border-red-200 ring-1 ring-red-500/10'
@@ -94,6 +127,14 @@ export function WarehouseView() {
                         {item.order.reference}
                       </span>
                       <PriorityBadge priority={item.order.priority} />
+                      {item.kind === 'farm' ? (
+                        <FarmTypeBadge farmType={item.alloc.allocationTier} />
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 ring-1 ring-amber-600/20">
+                          <ShoppingCart className="h-3 w-3" />
+                          {t('warehouse.directSupplierBadge')}
+                        </span>
+                      )}
                       <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800">
                         <Truck className="h-3.5 w-3.5" />
                         {t('status.warehouse.in_transit')}
@@ -103,10 +144,13 @@ export function WarehouseView() {
                     <h3 className="mt-2 text-lg font-semibold text-[#1a241e]">
                       {item.order.product}{' '}
                       <span className="font-normal text-[#5a6b60]">
-                        - {formatKg(item.alloc.allocatedQtyKg, language)}
+                        - {formatKg(item.qtyKg, language)}
                       </span>
                     </h3>
-                    <p className="mt-1 text-sm font-medium text-[#435349]">{item.farmName}</p>
+                    <p className="mt-1 text-sm font-medium text-[#435349]">{item.sourceName}</p>
+                    {item.kind === 'purchase' && item.purchase.notes && (
+                      <p className="mt-1 text-xs text-[#5a6b60]">{item.purchase.notes}</p>
+                    )}
                   </div>
 
                   <button
@@ -122,8 +166,9 @@ export function WarehouseView() {
                 <div className="mt-4 flex flex-col gap-3 border-t border-emerald-900/8 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs text-[#5a6b60]">
                     <Clock className="h-3.5 w-3.5" />
-                    {t('warehouse.collectedAt')}{' '}
-                    {formatDateTime(item.alloc.pickupDoneAt, language)}
+                    {item.kind === 'farm'
+                      ? `${t('warehouse.collectedAt')} ${formatDateTime(item.dispatchedAt, language)}`
+                      : `${t('sourcing.directDeliveryBadge')} · ${formatDateTime(item.dispatchedAt, language)}`}
                   </span>
 
                   <button
@@ -154,12 +199,20 @@ export function WarehouseView() {
           <div className="grid gap-3">
             {received.map((item) => (
               <article
-                key={item.alloc.id}
+                key={item.id}
                 className="rounded-2xl border border-emerald-900/8 bg-white p-4 shadow-2xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-[#1b5e20]">{item.order.reference}</span>
+                    {item.kind === 'farm' ? (
+                      <FarmTypeBadge farmType={item.alloc.allocationTier} />
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                        <ShoppingCart className="h-3 w-3" />
+                        {t('sourcing.externalPurchase')}
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       {t('status.warehouse.received')}
@@ -179,12 +232,10 @@ export function WarehouseView() {
 
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="font-medium text-[#1a241e]">
-                    {item.farmName} · {item.order.product} (
-                    {formatKg(item.alloc.allocatedQtyKg, language)})
+                    {item.sourceName} · {item.order.product} ({formatKg(item.qtyKg, language)})
                   </span>
                   <span className="text-xs text-[#5a6b60]">
-                    {t('warehouse.receivedAt')}{' '}
-                    {formatDateTime(item.alloc.receivedDoneAt, language)}
+                    {t('warehouse.receivedAt')} {formatDateTime(item.receivedAt, language)}
                   </span>
                 </div>
               </article>
@@ -198,18 +249,29 @@ export function WarehouseView() {
         title={t('warehouse.confirmReceivedTitle')}
         body={
           confirmItem
-            ? t('warehouse.confirmReceivedBody', {
-                qty: confirmItem.alloc.allocatedQtyKg,
-                product: confirmItem.order.product,
-                farm: confirmItem.farmName,
-                ref: confirmItem.order.reference,
-              })
+            ? confirmItem.kind === 'farm'
+              ? t('warehouse.confirmReceivedBody', {
+                  qty: confirmItem.qtyKg,
+                  product: confirmItem.order.product,
+                  farm: confirmItem.sourceName,
+                  ref: confirmItem.order.reference,
+                })
+              : t('warehouse.confirmPurchaseReceivedBody', {
+                  qty: confirmItem.qtyKg,
+                  product: confirmItem.order.product,
+                  supplier: confirmItem.sourceName,
+                  ref: confirmItem.order.reference,
+                })
             : ''
         }
         confirmLabel={t('warehouse.markReceivedButton')}
         onConfirm={() => {
           if (confirmItem) {
-            confirmWarehouseReceived(confirmItem.order.id, confirmItem.alloc.id);
+            if (confirmItem.kind === 'farm') {
+              confirmWarehouseReceived(confirmItem.order.id, confirmItem.alloc.id);
+            } else {
+              confirmPurchaseReceived(confirmItem.order.id, confirmItem.purchase.id);
+            }
           }
           setConfirmItem(null);
         }}

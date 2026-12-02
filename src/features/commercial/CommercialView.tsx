@@ -9,7 +9,12 @@ import {
   isWithinDateRange,
   type DateRangeFilter,
 } from '../../utils/format';
-import { OrderStatusBadge, PriorityBadge, ProgressBar } from '../../components/ui/Badges';
+import {
+  OrderStatusBadge,
+  PriorityBadge,
+  ProgressBar,
+  SourcingBreakdownBar,
+} from '../../components/ui/Badges';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
 
@@ -79,13 +84,25 @@ export function CommercialView() {
   };
 
   const getOrderOverallPct = (order: Order): number => {
-    if (order.allocations.length === 0) return 0;
-    const weighted = order.allocations.reduce(
+    if (order.status === 'completed') return 100;
+    const purchases = order.purchases ?? [];
+    if (order.allocations.length === 0 && purchases.length === 0) return 0;
+    const allocWeighted = order.allocations.reduce(
       (acc, a) => acc + a.allocatedQtyKg * a.currentProgressPct,
       0,
     );
-    const total = order.allocations.reduce((acc, a) => acc + a.allocatedQtyKg, 0);
-    return total > 0 ? Math.round(weighted / total) : 0;
+    const purchaseWeighted = purchases.reduce((acc, p) => {
+      const pct = p.status === 'received' ? 100 : p.status === 'dispatched_to_station' ? 75 : 25;
+      return acc + p.quantityKg * pct;
+    }, 0);
+    const denominator =
+      order.quantityKg > 0
+        ? order.quantityKg
+        : order.allocations.reduce((acc, a) => acc + a.allocatedQtyKg, 0) +
+          purchases.reduce((acc, p) => acc + p.quantityKg, 0);
+    return denominator > 0
+      ? Math.min(100, Math.round((allocWeighted + purchaseWeighted) / denominator))
+      : 0;
   };
 
   return (
@@ -382,40 +399,78 @@ export function CommercialView() {
                       <p className="mt-2.5 text-sm text-[#5a6b60]">{order.notes}</p>
                     )}
 
-                    <div className="mt-4 border-t border-emerald-900/8 pt-3.5">
-                      {order.allocations.length === 0 ? (
+                    <div className="mt-4 space-y-3 border-t border-emerald-900/8 pt-3.5">
+                      <SourcingBreakdownBar order={order} language={language} />
+
+                      {order.allocations.length === 0 &&
+                      order.purchases.length === 0 &&
+                      order.forwardedToProducerKg === 0 ? (
                         <p className="flex items-center gap-2 text-xs font-medium text-amber-800">
                           <Sprout className="h-4 w-4" />
                           {t('commercial.awaitingJuan')}
                         </p>
                       ) : (
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between text-xs text-[#5a6b60]">
-                            <span className="font-medium text-[#1a241e]">
-                              {t('commercial.farmsAssignedCount', {
-                                count: order.allocations.length,
-                              })}
-                            </span>
-                            <span className="font-semibold text-[#1b5e20]">{overallPct}%</span>
-                          </div>
-                          <ProgressBar value={overallPct} />
-                          <div className="flex flex-wrap gap-2 pt-1">
-                            {order.allocations.map((a) => (
-                              <span
-                                key={a.id}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#f6f9f6] px-2.5 py-1 text-xs text-[#435349]"
-                              >
+                        <>
+                          {order.allocations.length > 0 && (
+                            <div className="space-y-2.5">
+                              <div className="flex items-center justify-between text-xs text-[#5a6b60]">
                                 <span className="font-medium text-[#1a241e]">
-                                  {getFarmName(a.farmId, a.farmNameSnapshot)}
+                                  {t('commercial.farmsAssignedCount', {
+                                    count: order.allocations.length,
+                                  })}
                                 </span>
-                                <span>{formatKg(a.allocatedQtyKg, language)}</span>
-                                <span className="font-semibold text-[#1b5e20]">
-                                  · {a.currentProgressPct}%
+                                <span className="font-semibold text-[#1b5e20]">{overallPct}%</span>
+                              </div>
+                              <ProgressBar value={overallPct} />
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                {order.allocations.map((a) => (
+                                  <span
+                                    key={a.id}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#f6f9f6] px-2.5 py-1 text-xs text-[#435349]"
+                                  >
+                                    <span
+                                      className={`h-2 w-2 rounded-full ${
+                                        a.allocationTier === 'producer'
+                                          ? 'bg-indigo-600'
+                                          : 'bg-[#1b5e20]'
+                                      }`}
+                                    />
+                                    <span className="font-medium text-[#1a241e]">
+                                      {getFarmName(a.farmId, a.farmNameSnapshot)}
+                                    </span>
+                                    <span>{formatKg(a.allocatedQtyKg, language)}</span>
+                                    <span className="font-semibold text-[#1b5e20]">
+                                      · {a.currentProgressPct}%
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {order.purchases.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {order.purchases.map((p) => (
+                                <span
+                                  key={p.id}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50/80 px-2.5 py-1 text-xs text-amber-950 ring-1 ring-amber-600/15"
+                                >
+                                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                                  <span className="font-medium">{p.supplierName}</span>
+                                  <span>{formatKg(p.quantityKg, language)}</span>
+                                  <span className="font-semibold">
+                                    ·{' '}
+                                    {p.receivedDone
+                                      ? t('purchase.statusReceived')
+                                      : p.status === 'dispatched_to_station'
+                                        ? t('purchase.statusDispatched')
+                                        : t('purchase.statusSourcing')}
+                                  </span>
                                 </span>
-                              </span>
-                            ))}
-                          </div>
-                        </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
 

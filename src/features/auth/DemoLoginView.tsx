@@ -4,8 +4,10 @@ import {
   Eye,
   PackageCheck,
   ShieldCheck,
+  ShoppingCart,
   Sprout,
   Truck,
+  Users,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
@@ -14,6 +16,8 @@ import type { UserRole } from '../../types/domain';
 const ROLE_ICONS: Record<UserRole, React.ComponentType<{ className?: string }>> = {
   commercial: ClipboardList,
   farm_coordinator: Sprout,
+  producer_manager: Users,
+  purchase_agent: ShoppingCart,
   transport: Truck,
   warehouse: PackageCheck,
   viewer: Eye,

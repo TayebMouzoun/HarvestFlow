@@ -6,6 +6,10 @@ export type Permission =
   | 'harvest.start'
   | 'harvest.update_progress'
   | 'harvest.trigger_reminders'
+  | 'producer.allocate'
+  | 'producer.start'
+  | 'producer.update_progress'
+  | 'purchase.manage'
   | 'transport.confirm_pickup'
   | 'warehouse.confirm_received'
   | 'admin.manage_farms'
@@ -13,7 +17,13 @@ export type Permission =
   | 'admin.manage_users'
   | 'admin.switch_departments';
 
-export type DepartmentKey = 'commercial' | 'farm_coordinator' | 'transport' | 'warehouse';
+export type DepartmentKey =
+  | 'commercial'
+  | 'farm_coordinator'
+  | 'producer_manager'
+  | 'purchase_agent'
+  | 'transport'
+  | 'warehouse';
 
 export type NavTabId =
   | 'dashboard'
@@ -34,6 +44,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'harvest.start',
     'harvest.update_progress',
     'harvest.trigger_reminders',
+    'producer.allocate',
+    'producer.start',
+    'producer.update_progress',
+    'purchase.manage',
     'transport.confirm_pickup',
     'warehouse.confirm_received',
     'admin.manage_farms',
@@ -48,6 +62,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'harvest.update_progress',
     'harvest.trigger_reminders',
   ],
+  producer_manager: [
+    'producer.allocate',
+    'producer.start',
+    'producer.update_progress',
+    'harvest.trigger_reminders',
+  ],
+  purchase_agent: ['purchase.manage'],
   transport: ['transport.confirm_pickup'],
   warehouse: ['warehouse.confirm_received'],
   viewer: [],
@@ -78,6 +99,20 @@ export function getRoleNavItems(role: UserRole): RoleNavItem[] {
         { id: 'notifications', labelKey: 'nav.notifications' },
         { id: 'history', labelKey: 'nav.history' },
       ];
+    case 'producer_manager':
+      return [
+        { id: 'dashboard', labelKey: 'nav.dashboard' },
+        { id: 'workspace', labelKey: 'nav.producerHarvests' },
+        { id: 'notifications', labelKey: 'nav.notifications' },
+        { id: 'history', labelKey: 'nav.history' },
+      ];
+    case 'purchase_agent':
+      return [
+        { id: 'dashboard', labelKey: 'nav.dashboard' },
+        { id: 'workspace', labelKey: 'nav.purchases' },
+        { id: 'notifications', labelKey: 'nav.notifications' },
+        { id: 'history', labelKey: 'nav.history' },
+      ];
     case 'transport':
       return [
         { id: 'dashboard', labelKey: 'nav.dashboard' },
@@ -104,6 +139,11 @@ export function getRoleNavItems(role: UserRole): RoleNavItem[] {
         { id: 'departments', labelKey: 'nav.departments' },
         { id: 'management', labelKey: 'nav.management' },
         { id: 'notifications', labelKey: 'nav.notifications' },
+        { id: 'history', labelKey: 'nav.history' },
+      ];
+    default:
+      return [
+        { id: 'dashboard', labelKey: 'nav.dashboard' },
         { id: 'history', labelKey: 'nav.history' },
       ];
   }

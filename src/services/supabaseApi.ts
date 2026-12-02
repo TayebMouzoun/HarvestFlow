@@ -5,6 +5,7 @@ import type {
   DemoUser,
   Farm,
   FarmAllocation,
+  FarmType,
   HarvestFlowState,
   HarvestProgressRecord,
   HarvestSettings,
@@ -12,6 +13,8 @@ import type {
   Language,
   Order,
   OrderPriority,
+  PurchaseOrder,
+  PurchaseOrderStatus,
   UserRole,
 } from '../types/domain';
 
@@ -46,6 +49,7 @@ interface FarmRow {
   id: string;
   name: string;
   code: string | null;
+  farm_type?: FarmType | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -75,7 +79,16 @@ interface OrderRow {
   created_at: string;
   allocated_at: string | null;
   harvest_started_at: string | null;
+  producer_harvest_started_at?: string | null;
   completed_at: string | null;
+  forwarded_to_producer_kg?: number | null;
+  producer_forwarded_at?: string | null;
+  producer_forwarded_by_name?: string | null;
+  forwarded_to_purchase_kg?: number | null;
+  purchase_forwarded_at?: string | null;
+  purchase_forwarded_by_name?: string | null;
+  shortfall_flagged?: boolean | null;
+  shortfall_note?: string | null;
 }
 
 interface AllocationRow {
@@ -84,6 +97,7 @@ interface AllocationRow {
   farm_id: string;
   farm_name_snapshot: string;
   allocated_qty_kg: number;
+  allocation_tier?: FarmType | null;
   harvest_status: FarmAllocation['harvestStatus'];
   current_progress_pct: number;
   harvest_started_at: string | null;
@@ -97,6 +111,22 @@ interface AllocationRow {
   received_done: boolean;
   received_done_at: string | null;
   received_done_by_name: string | null;
+}
+
+interface PurchaseOrderRow {
+  id: string;
+  order_id: string;
+  supplier_name: string;
+  quantity_kg: number;
+  notes: string | null;
+  status: PurchaseOrderStatus;
+  created_by_name: string;
+  created_at: string;
+  dispatched_at: string | null;
+  dispatched_by_name: string | null;
+  received_done: boolean;
+  received_at: string | null;
+  received_by_name: string | null;
 }
 
 interface ProgressEventRow {
@@ -183,6 +213,7 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
     settingsRes,
     ordersRes,
     allocsRes,
+    purchasesRes,
     progressRes,
     notifsRes,
     readsRes,
@@ -201,6 +232,7 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
       .maybeSingle(),
     client.from('orders').select('*').order('created_at', { ascending: false }).limit(200),
     client.from('farm_allocations').select('*'),
+    client.from('purchase_orders').select('*').order('created_at', { ascending: true }),
     client.from('harvest_progress_events').select('*').order('recorded_at', { ascending: true }),
     client.from('notifications').select('*').order('created_at', { ascending: false }).limit(150),
     client.from('notification_reads').select('notification_id').eq('user_id', currentUser.id),
@@ -212,6 +244,9 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
   if (settingsRes.error) throw settingsRes.error;
   if (ordersRes.error) throw ordersRes.error;
   if (allocsRes.error) throw allocsRes.error;
+  if (purchasesRes.error && !purchasesRes.error.message.includes('purchase_orders')) {
+    throw purchasesRes.error;
+  }
   if (progressRes.error) throw progressRes.error;
   if (notifsRes.error) throw notifsRes.error;
   if (readsRes.error) throw readsRes.error;
@@ -226,6 +261,7 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
     id: f.id,
     name: f.name,
     code: f.code ?? undefined,
+    farmType: f.farm_type === 'producer' ? 'producer' : 'own',
     isActive: f.is_active,
     createdAt: f.created_at,
     updatedAt: f.updated_at,
@@ -268,6 +304,7 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
       farmId: row.farm_id,
       farmNameSnapshot: row.farm_name_snapshot,
       allocatedQtyKg: row.allocated_qty_kg,
+      allocationTier: row.allocation_tier === 'producer' ? 'producer' : 'own',
       harvestStatus: row.harvest_status,
       currentProgressPct: row.current_progress_pct,
       harvestStartedAt: row.harvest_started_at ?? undefined,
@@ -286,6 +323,27 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
     allocsByOrder.set(row.order_id, arr);
   }
 
+  const purchasesByOrder = new Map<string, PurchaseOrder[]>();
+  for (const row of (purchasesRes.data ?? []) as PurchaseOrderRow[]) {
+    const arr = purchasesByOrder.get(row.order_id) ?? [];
+    arr.push({
+      id: row.id,
+      orderId: row.order_id,
+      supplierName: row.supplier_name,
+      quantityKg: row.quantity_kg,
+      notes: row.notes ?? undefined,
+      status: row.status,
+      createdBy: row.created_by_name,
+      createdAt: row.created_at,
+      dispatchedAt: row.dispatched_at ?? undefined,
+      dispatchedBy: row.dispatched_by_name ?? undefined,
+      receivedDone: row.received_done,
+      receivedAt: row.received_at ?? undefined,
+      receivedBy: row.received_by_name ?? undefined,
+    });
+    purchasesByOrder.set(row.order_id, arr);
+  }
+
   const orders: Order[] = ((ordersRes.data ?? []) as OrderRow[]).map((o) => ({
     id: o.id,
     reference: o.reference,
@@ -298,8 +356,18 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
     createdAt: o.created_at,
     allocatedAt: o.allocated_at ?? undefined,
     harvestStartedAt: o.harvest_started_at ?? undefined,
+    producerHarvestStartedAt: o.producer_harvest_started_at ?? undefined,
     completedAt: o.completed_at ?? undefined,
+    forwardedToProducerKg: Number(o.forwarded_to_producer_kg ?? 0),
+    producerForwardedAt: o.producer_forwarded_at ?? undefined,
+    producerForwardedBy: o.producer_forwarded_by_name ?? undefined,
+    forwardedToPurchaseKg: Number(o.forwarded_to_purchase_kg ?? 0),
+    purchaseForwardedAt: o.purchase_forwarded_at ?? undefined,
+    purchaseForwardedBy: o.purchase_forwarded_by_name ?? undefined,
+    shortfallFlagged: Boolean(o.shortfall_flagged),
+    shortfallNote: o.shortfall_note ?? undefined,
     allocations: allocsByOrder.get(o.id) ?? [],
+    purchases: purchasesByOrder.get(o.id) ?? [],
   }));
 
   const readIds = new Set(
@@ -364,11 +432,13 @@ export async function rpcCreateOrder(input: {
 export async function rpcSaveOrderAllocations(
   orderId: string,
   items: Array<{ farmId: string; allocatedQtyKg: number }>,
+  forwardRemainder = false,
 ): Promise<void> {
   const client = requireClient();
   const { error } = await client.rpc('rpc_save_order_allocations', {
     p_order_id: orderId,
     p_items: items,
+    p_forward_remainder: forwardRemainder,
   });
   if (error) throw error;
 }
@@ -377,6 +447,82 @@ export async function rpcStartHarvesting(orderId: string): Promise<void> {
   const client = requireClient();
   const { error } = await client.rpc('rpc_start_harvesting', { p_order_id: orderId });
   if (error) throw error;
+}
+
+export async function rpcProducerSaveAllocations(
+  orderId: string,
+  items: Array<{ farmId: string; allocatedQtyKg: number }>,
+  forwardRemainder = false,
+): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.rpc('rpc_producer_save_allocations', {
+    p_order_id: orderId,
+    p_items: items,
+    p_forward_remainder: forwardRemainder,
+  });
+  if (error) throw error;
+}
+
+export async function rpcProducerStartHarvesting(orderId: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.rpc('rpc_producer_start_harvesting', { p_order_id: orderId });
+  if (error) throw error;
+}
+
+export async function rpcAddPurchaseOrder(input: {
+  orderId: string;
+  supplierName: string;
+  quantityKg: number;
+  notes?: string;
+  dispatchNow?: boolean;
+}): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.rpc('rpc_add_purchase_order', {
+    p_order_id: input.orderId,
+    p_supplier_name: input.supplierName,
+    p_quantity_kg: input.quantityKg,
+    p_notes: input.notes ?? null,
+    p_dispatch_now: Boolean(input.dispatchNow),
+  });
+  if (error) throw error;
+}
+
+export async function rpcDispatchPurchaseToStation(purchaseId: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.rpc('rpc_dispatch_purchase_to_station', {
+    p_purchase_id: purchaseId,
+  });
+  if (error) throw error;
+}
+
+export async function rpcDeletePurchaseOrder(purchaseId: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.rpc('rpc_delete_purchase_order', {
+    p_purchase_id: purchaseId,
+  });
+  if (error) throw error;
+}
+
+export async function rpcFlagPurchaseShortfall(orderId: string, note: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.rpc('rpc_flag_purchase_shortfall', {
+    p_order_id: orderId,
+    p_note: note,
+  });
+  if (error) throw error;
+}
+
+export async function rpcConfirmPurchaseReceived(
+  orderId: string,
+  purchaseId: string,
+): Promise<boolean> {
+  const client = requireClient();
+  const { data, error } = await client.rpc('rpc_confirm_purchase_received', {
+    p_order_id: orderId,
+    p_purchase_id: purchaseId,
+  });
+  if (error) throw error;
+  return Boolean(data);
 }
 
 export async function rpcUpdateFarmProgress(
@@ -438,11 +584,16 @@ export async function rpcConfirmWarehouseReceived(
   return Boolean(data);
 }
 
-export async function rpcAdminAddFarm(name: string, code?: string): Promise<void> {
+export async function rpcAdminAddFarm(
+  name: string,
+  code?: string,
+  farmType: FarmType = 'own',
+): Promise<void> {
   const client = requireClient();
   const { error } = await client.rpc('rpc_admin_add_farm', {
     p_name: name,
     p_code: code ?? null,
+    p_farm_type: farmType,
   });
   if (error) throw error;
 }
@@ -451,12 +602,14 @@ export async function rpcAdminUpdateFarm(
   farmId: string,
   name: string,
   code?: string,
+  farmType: FarmType = 'own',
 ): Promise<void> {
   const client = requireClient();
   const { error } = await client.rpc('rpc_admin_update_farm', {
     p_farm_id: farmId,
     p_name: name,
     p_code: code ?? null,
+    p_farm_type: farmType,
   });
   if (error) throw error;
 }
@@ -537,7 +690,23 @@ export async function invokeAdminManageUsers(payload: Record<string, unknown>): 
   const { data, error } = await client.functions.invoke('admin-manage-users', {
     body: payload,
   });
-  if (error) throw error;
+  if (error) {
+    // Unwrap detailed JSON { error } returned by the Edge Function when available
+    const errWithContext = error as { message?: string; context?: Response };
+    if (errWithContext.context && typeof errWithContext.context.json === 'function') {
+      try {
+        const body = (await errWithContext.context.clone().json()) as { error?: unknown };
+        if (body && typeof body.error === 'string' && body.error.trim()) {
+          throw new Error(body.error);
+        }
+      } catch (unwrapErr) {
+        if (unwrapErr instanceof Error && unwrapErr.message !== error.message) {
+          throw unwrapErr;
+        }
+      }
+    }
+    throw error;
+  }
   if (data && typeof data === 'object' && 'error' in data && data.error) {
     throw new Error(String(data.error));
   }

@@ -16,6 +16,8 @@ const VALID_ROLES = [
   'admin',
   'commercial',
   'farm_coordinator',
+  'producer_manager',
+  'purchase_agent',
   'transport',
   'warehouse',
   'viewer',

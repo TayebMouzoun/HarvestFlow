@@ -1,6 +1,7 @@
-import { AlertTriangle, CheckCircle2, Clock, Sprout } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, ShoppingCart, Sprout, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { OrderPriority, OrderStatus } from '../../types/domain';
+import type { FarmType, Language, Order, OrderPriority, OrderStatus } from '../../types/domain';
+import { formatKg } from '../../utils/format';
 
 export function PriorityBadge({ priority }: { priority: OrderPriority }) {
   const { t } = useTranslation();
@@ -61,6 +62,145 @@ export function ProgressBar({ value, highlight = 'green' }: { value: number; hig
         className={`h-full rounded-full transition-all duration-300 ${barColor}`}
         style={{ width: `${clamped}%` }}
       />
+    </div>
+  );
+}
+
+export function FarmTypeBadge({ farmType }: { farmType: FarmType }) {
+  const { t } = useTranslation();
+  if (farmType === 'producer') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 ring-1 ring-indigo-600/15">
+        <Users className="h-3 w-3" aria-hidden="true" />
+        {t('admin.farmTypeProducerShort')}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-[#1b5e20] ring-1 ring-emerald-700/15">
+      <Sprout className="h-3 w-3" aria-hidden="true" />
+      {t('admin.farmTypeOwnShort')}
+    </span>
+  );
+}
+
+export function SourcingBreakdownBar({
+  order,
+  language,
+  compact = false,
+}: {
+  order: Order;
+  language: Language;
+  compact?: boolean;
+}) {
+  const { t } = useTranslation();
+
+  const ownKg = order.allocations
+    .filter((a) => a.allocationTier === 'own')
+    .reduce((sum, a) => sum + a.allocatedQtyKg, 0);
+  const producerKg = order.allocations
+    .filter((a) => a.allocationTier === 'producer')
+    .reduce((sum, a) => sum + a.allocatedQtyKg, 0);
+  const purchaseKg = order.purchases.reduce((sum, p) => sum + p.quantityKg, 0);
+  const coveredKg = ownKg + producerKg + purchaseKg;
+  const uncoveredKg = Math.max(0, order.quantityKg - coveredKg);
+
+  const hasMultiTier =
+    producerKg > 0 ||
+    purchaseKg > 0 ||
+    order.forwardedToProducerKg > 0 ||
+    order.forwardedToPurchaseKg > 0 ||
+    Boolean(order.shortfallFlagged);
+
+  if (!hasMultiTier && ownKg === 0) return null;
+
+  const pct = (kg: number) =>
+    order.quantityKg > 0 ? Math.min(100, (kg / order.quantityKg) * 100) : 0;
+
+  return (
+    <div className="space-y-1.5 rounded-xl border border-emerald-900/8 bg-[#fafcfa] p-2.5 sm:p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#435349]">
+        <span>{t('sourcing.title')}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {order.shortfallFlagged && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-800">
+              <AlertTriangle className="h-3 w-3" />
+              {t('sourcing.shortfallAlertBadge')}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Stacked multi-source bar */}
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-gray-200">
+        {ownKg > 0 && (
+          <div
+            className="h-full bg-[#1b5e20] transition-all duration-300"
+            style={{ width: `${pct(ownKg)}%` }}
+            title={`${t('sourcing.ownFarms')}: ${formatKg(ownKg, language)}`}
+          />
+        )}
+        {producerKg > 0 && (
+          <div
+            className="h-full bg-indigo-600 transition-all duration-300"
+            style={{ width: `${pct(producerKg)}%` }}
+            title={`${t('sourcing.producerFarms')}: ${formatKg(producerKg, language)}`}
+          />
+        )}
+        {purchaseKg > 0 && (
+          <div
+            className="h-full bg-amber-500 transition-all duration-300"
+            style={{ width: `${pct(purchaseKg)}%` }}
+            title={`${t('sourcing.externalPurchase')}: ${formatKg(purchaseKg, language)}`}
+          />
+        )}
+      </div>
+
+      {!compact && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#435349]">
+          {ownKg > 0 && (
+            <span className="inline-flex items-center gap-1 font-medium">
+              <span className="h-2 w-2 rounded-full bg-[#1b5e20]" />
+              {t('sourcing.ownFarms')}: <strong className="text-[#1a241e]">{formatKg(ownKg, language)}</strong>
+            </span>
+          )}
+          {producerKg > 0 && (
+            <span className="inline-flex items-center gap-1 font-medium">
+              <span className="h-2 w-2 rounded-full bg-indigo-600" />
+              {t('sourcing.producerFarms')}: <strong className="text-[#1a241e]">{formatKg(producerKg, language)}</strong>
+            </span>
+          )}
+          {purchaseKg > 0 && (
+            <span className="inline-flex items-center gap-1 font-medium">
+              <span className="h-2 w-2 rounded-full bg-amber-500" />
+              {t('sourcing.externalPurchase')}: <strong className="text-[#1a241e]">{formatKg(purchaseKg, language)}</strong>
+            </span>
+          )}
+          {uncoveredKg > 0 && (
+            <span className="inline-flex items-center gap-1 font-medium text-amber-800">
+              <span className="h-2 w-2 rounded-full bg-gray-400" />
+              {t('sourcing.uncovered')}: <strong>{formatKg(uncoveredKg, language)}</strong>
+              {order.forwardedToPurchaseKg > 0 ? (
+                <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                  <ShoppingCart className="h-2.5 w-2.5" />
+                  {t('rolesShort.purchase_agent')}
+                </span>
+              ) : order.forwardedToProducerKg > 0 ? (
+                <span className="inline-flex items-center gap-0.5 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-900">
+                  <Users className="h-2.5 w-2.5" />
+                  {t('rolesShort.producer_manager')}
+                </span>
+              ) : null}
+            </span>
+          )}
+        </div>
+      )}
+
+      {order.shortfallFlagged && order.shortfallNote && (
+        <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-800">
+          {order.shortfallNote}
+        </p>
+      )}
     </div>
   );
 }

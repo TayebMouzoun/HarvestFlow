@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   BellRing,
   CheckCircle2,
@@ -8,14 +9,22 @@ import {
   History,
   PackageCheck,
   Plus,
+  ShoppingCart,
   Sprout,
   Truck,
+  Users,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
 import type { Order } from '../../types/domain';
 import { formatDateTime, formatKg } from '../../utils/format';
-import { OrderStatusBadge, PriorityBadge, ProgressBar } from '../../components/ui/Badges';
+import {
+  FarmTypeBadge,
+  OrderStatusBadge,
+  PriorityBadge,
+  ProgressBar,
+  SourcingBreakdownBar,
+} from '../../components/ui/Badges';
 import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
 
 interface KpiCardProps {
@@ -46,19 +55,30 @@ function KpiCard({ label, value, tone = 'default' }: KpiCardProps) {
 
 function computeOrderProgressPct(order: Order): number {
   if (order.status === 'completed') return 100;
-  if (order.allocations.length === 0) return 0;
-  const totalKg = order.allocations.reduce((sum, a) => sum + a.allocatedQtyKg, 0);
-  if (totalKg <= 0) {
-    return Math.round(
-      order.allocations.reduce((sum, a) => sum + a.currentProgressPct, 0) /
-        order.allocations.length,
-    );
-  }
-  const weighted = order.allocations.reduce(
+  const purchases = order.purchases ?? [];
+  if (order.allocations.length === 0 && purchases.length === 0) return 0;
+  const allocWeighted = order.allocations.reduce(
     (sum, a) => sum + a.currentProgressPct * a.allocatedQtyKg,
     0,
   );
-  return Math.round(weighted / totalKg);
+  const purchaseWeighted = purchases.reduce((sum, p) => {
+    const pct = p.status === 'received' ? 100 : p.status === 'dispatched_to_station' ? 75 : 25;
+    return sum + p.quantityKg * pct;
+  }, 0);
+  const denominator =
+    order.quantityKg > 0
+      ? order.quantityKg
+      : order.allocations.reduce((sum, a) => sum + a.allocatedQtyKg, 0) +
+        purchases.reduce((sum, p) => sum + p.quantityKg, 0);
+  if (denominator <= 0) {
+    return order.allocations.length > 0
+      ? Math.round(
+          order.allocations.reduce((sum, a) => sum + a.currentProgressPct, 0) /
+            order.allocations.length,
+        )
+      : 0;
+  }
+  return Math.min(100, Math.round((allocWeighted + purchaseWeighted) / denominator));
 }
 
 interface TeamOrdersOverviewProps {
@@ -196,7 +216,7 @@ function TeamOrdersOverview({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {order.allocations.length > 0 && (
+                    {(order.allocations.length > 0 || (order.purchases?.length ?? 0) > 0) && (
                       <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-[#1b5e20] ring-1 ring-emerald-900/10">
                         {overallPct}%
                       </span>
@@ -212,7 +232,10 @@ function TeamOrdersOverview({
                   </div>
                 </div>
 
-                {order.allocations.length === 0 ? (
+                {order.allocations.length === 0 &&
+                (order.purchases?.length ?? 0) === 0 &&
+                order.forwardedToProducerKg === 0 &&
+                order.forwardedToPurchaseKg === 0 ? (
                   <p className="mt-2.5 text-xs italic text-[#5a6b60]">
                     {t('dashboard.teamOrdersAwaitingFarms')}
                   </p>
@@ -226,6 +249,7 @@ function TeamOrdersOverview({
                           : 'green'
                       }
                     />
+                    <SourcingBreakdownBar order={order} language={language} />
                     <div className="flex flex-wrap gap-2">
                       {order.allocations.map((alloc) => {
                         const farmName = getFarmName(alloc.farmId, alloc.farmNameSnapshot);
@@ -234,6 +258,7 @@ function TeamOrdersOverview({
                             key={alloc.id}
                             className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-emerald-900/10 bg-white px-2.5 py-1 text-xs text-[#1a241e]"
                           >
+                            <FarmTypeBadge farmType={alloc.allocationTier} />
                             <span className="font-semibold">{farmName}</span>
                             <span className="text-[#5a6b60]">
                               {formatKg(alloc.allocatedQtyKg, language)}
@@ -264,6 +289,33 @@ function TeamOrdersOverview({
                           </span>
                         );
                       })}
+                      {(order.purchases ?? []).map((purchase) => (
+                        <span
+                          key={purchase.id}
+                          className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-blue-900/15 bg-blue-50/40 px-2.5 py-1 text-xs text-[#1a241e]"
+                        >
+                          <ShoppingCart className="h-3 w-3 text-blue-700" />
+                          <span className="font-semibold">{purchase.supplierName}</span>
+                          <span className="text-[#5a6b60]">
+                            {formatKg(purchase.quantityKg, language)}
+                          </span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                              purchase.status === 'received'
+                                ? 'bg-[#1b5e20] text-white'
+                                : purchase.status === 'dispatched_to_station'
+                                  ? 'bg-blue-100 text-blue-900'
+                                  : 'bg-gray-100 text-gray-700'
+                            }`}
+                          >
+                            {purchase.status === 'received'
+                              ? t('purchase.statusReceived')
+                              : purchase.status === 'dispatched_to_station'
+                                ? t('purchase.statusDispatched')
+                                : t('purchase.statusSourcing')}
+                          </span>
+                        </span>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -347,13 +399,20 @@ export function RoleDashboardView() {
 
   // FARM COORDINATOR (JUAN) DASHBOARD
   if (currentRole === 'farm_coordinator') {
-    const pendingAllocation = state.orders.filter((o) => o.status === 'pending_allocation');
-    const readyToStart = state.orders.filter((o) => o.status === 'allocated');
+    const pendingAllocation = state.orders.filter((o) => {
+      if (o.status === 'completed' || o.harvestStartedAt) return false;
+      const ownAllocs = o.allocations.filter((a) => a.allocationTier === 'own');
+      return ownAllocs.length === 0 && o.forwardedToProducerKg === 0;
+    });
+    const readyToStart = state.orders.filter((o) => {
+      if (o.status === 'completed' || o.harvestStartedAt) return false;
+      return o.allocations.some((a) => a.allocationTier === 'own');
+    });
     const activeHarvestItems = state.orders
       .filter((o) => o.status === 'in_progress')
       .flatMap((order) =>
         order.allocations
-          .filter((a) => a.harvestStatus === 'in_progress')
+          .filter((a) => a.allocationTier === 'own' && a.harvestStatus === 'in_progress')
           .map((alloc) => ({
             order,
             alloc,
@@ -527,6 +586,332 @@ export function RoleDashboardView() {
     );
   }
 
+  // PRODUCER MANAGER DASHBOARD
+  if (currentRole === 'producer_manager') {
+    const producerOrders = state.orders.filter(
+      (o) =>
+        o.status !== 'completed' &&
+        (o.forwardedToProducerKg > 0 || o.allocations.some((a) => a.allocationTier === 'producer')),
+    );
+    const pendingSplitOrStart = producerOrders.filter((o) => !o.producerHarvestStartedAt);
+    const activeHarvestItems = state.orders
+      .filter((o) => o.status === 'in_progress')
+      .flatMap((order) =>
+        order.allocations
+          .filter((a) => a.allocationTier === 'producer' && a.harvestStatus === 'in_progress')
+          .map((alloc) => ({
+            order,
+            alloc,
+            farmName: getFarmName(alloc.farmId, alloc.farmNameSnapshot),
+          })),
+      );
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-[#1a241e]">
+              {t('dashboard.welcome', { name: currentUser.name })}
+            </h1>
+            <p className="mt-1 text-sm text-[#5a6b60]">{t('producer.subtitle')}</p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => triggerActiveReminders()}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              <BellRing className="h-4 w-4" />
+              {t('harvest.simulateReminder')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('workspace')}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#1b5e20] px-4 text-sm font-semibold text-white hover:bg-[#144718]"
+            >
+              <Users className="h-4 w-4" />
+              {t('nav.producers')}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <KpiCard
+            label={t('dashboard.kpis.awaitingSourcing')}
+            value={pendingSplitOrStart.length}
+            tone={pendingSplitOrStart.length > 0 ? 'amber' : 'default'}
+          />
+          <KpiCard
+            label={t('dashboard.kpis.activeFarmsHarvesting')}
+            value={activeHarvestItems.length}
+            tone="green"
+          />
+          <KpiCard label={t('dashboard.kpis.inProgress')} value={producerOrders.length} />
+          <KpiCard
+            label={t('dashboard.kpis.unreadAlerts')}
+            value={unreadCount}
+            tone={unreadCount > 0 ? 'red' : 'default'}
+          />
+        </div>
+
+        {pendingSplitOrStart.length > 0 && (
+          <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[#1a241e]">{t('producer.pendingTitle')}</h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab('workspace')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b5e20] hover:underline"
+              >
+                {t('dashboard.openWorkspace')}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="mt-4 divide-y divide-emerald-900/8">
+              {pendingSplitOrStart.map((order) => (
+                <div
+                  key={order.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
+                      <PriorityBadge priority={order.priority} />
+                      <OrderStatusBadge status={order.status} />
+                    </div>
+                    <p className="mt-1 text-sm text-[#1a241e]">
+                      {order.product} · {t('producer.budgetLabel')}:{' '}
+                      <span className="font-semibold text-amber-800">
+                        {formatKg(order.forwardedToProducerKg, language)}
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('workspace')}
+                    className="rounded-xl bg-[#1b5e20] px-4 py-2 text-xs font-semibold text-white hover:bg-[#144718]"
+                  >
+                    {order.allocations.some((a) => a.allocationTier === 'producer')
+                      ? t('producer.startHarvestButton')
+                      : t('producer.allocateButton')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {activeHarvestItems.length > 0 && (
+          <section className="rounded-2xl border border-emerald-900/10 bg-white p-5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-[#1a241e]">
+                <Sprout className="h-4 w-4 text-[#1b5e20]" />
+                {t('producer.activeTitle')} ({activeHarvestItems.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab('workspace')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b5e20] hover:underline"
+              >
+                {t('dashboard.openWorkspace')}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {activeHarvestItems.map(({ order, alloc, farmName }) => (
+                <div
+                  key={alloc.id}
+                  className="rounded-xl border border-emerald-900/10 bg-[#fafcfa] p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-[#1b5e20]">{order.reference}</span>
+                      <PriorityBadge priority={order.priority} />
+                      <FarmTypeBadge farmType="producer" />
+                    </div>
+                    <span className="text-base font-bold text-[#1b5e20]">
+                      {alloc.currentProgressPct}%
+                    </span>
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-[#1a241e]">{farmName}</div>
+                  <p className="text-xs text-[#5a6b60]">
+                    {order.product} · {formatKg(alloc.allocatedQtyKg, language)}
+                  </p>
+                  <div className="mt-2.5">
+                    <ProgressBar
+                      value={alloc.currentProgressPct}
+                      highlight={
+                        alloc.currentProgressPct >= threshold && alloc.currentProgressPct < 100
+                          ? 'amber'
+                          : 'green'
+                      }
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <TeamOrdersOverview
+          orders={state.orders}
+          transportPrepThresholdPct={threshold}
+          onInspectHistory={setHistoryOrder}
+          onOpenWorkspace={() => setActiveTab('workspace')}
+        />
+
+        <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+      </div>
+    );
+  }
+
+  // PURCHASE AGENT DASHBOARD
+  if (currentRole === 'purchase_agent') {
+    const purchaseOrders = state.orders.filter(
+      (o) => o.forwardedToPurchaseKg > 0 || (o.purchases?.length ?? 0) > 0,
+    );
+    const awaitingBuyOrders = purchaseOrders.filter((o) => {
+      if (o.status === 'completed') return false;
+      const bought = (o.purchases ?? []).reduce((s, p) => s + p.quantityKg, 0);
+      return bought < o.forwardedToPurchaseKg || (o.purchases ?? []).some((p) => p.status === 'sourcing');
+    });
+    const dispatchedCount = purchaseOrders.reduce(
+      (s, o) => s + (o.purchases ?? []).filter((p) => p.status === 'dispatched_to_station').length,
+      0,
+    );
+    const receivedCount = purchaseOrders.reduce(
+      (s, o) => s + (o.purchases ?? []).filter((p) => p.status === 'received').length,
+      0,
+    );
+    const shortfallCount = purchaseOrders.filter((o) => o.shortfallFlagged && o.status !== 'completed').length;
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-[#1a241e]">
+              {t('dashboard.welcome', { name: currentUser.name })}
+            </h1>
+            <p className="mt-1 text-sm text-[#5a6b60]">{t('purchase.subtitle')}</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('workspace')}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#1b5e20] px-5 text-sm font-semibold text-white hover:bg-[#144718]"
+          >
+            <ShoppingCart className="h-4 w-4" />
+            {t('nav.purchases')}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <KpiCard
+            label={t('dashboard.kpis.awaitingSourcing')}
+            value={awaitingBuyOrders.length}
+            tone={awaitingBuyOrders.length > 0 ? 'amber' : 'default'}
+          />
+          <KpiCard
+            label={t('purchase.statusDispatched')}
+            value={dispatchedCount}
+            tone={dispatchedCount > 0 ? 'green' : 'default'}
+          />
+          <KpiCard label={t('dashboard.kpis.receivedDeliveries')} value={receivedCount} />
+          <KpiCard
+            label={t('dashboard.kpis.shortfallAlerts')}
+            value={shortfallCount}
+            tone={shortfallCount > 0 ? 'red' : 'default'}
+          />
+        </div>
+
+        {awaitingBuyOrders.length > 0 && (
+          <section className="rounded-2xl border border-blue-200 bg-white p-5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-[#1a241e]">
+                <ShoppingCart className="h-4 w-4 text-blue-700" />
+                {t('purchase.pendingSection')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab('workspace')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b5e20] hover:underline"
+              >
+                {t('dashboard.openWorkspace')}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="mt-4 divide-y divide-emerald-900/8">
+              {awaitingBuyOrders.map((order) => {
+                const bought = (order.purchases ?? []).reduce((s, p) => s + p.quantityKg, 0);
+                const remaining = Math.max(0, order.forwardedToPurchaseKg - bought);
+                return (
+                  <div
+                    key={order.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
+                        <PriorityBadge priority={order.priority} />
+                        <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 ring-1 ring-blue-700/15">
+                          {t('sourcing.directDeliveryBadge')}
+                        </span>
+                        {order.shortfallFlagged && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800">
+                            <AlertTriangle className="h-3 w-3" />
+                            {t('sourcing.shortfallAlertBadge')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-sm text-[#1a241e]">
+                        {order.product} · {t('purchase.forwardedBudget')}:{' '}
+                        <span className="font-semibold">
+                          {formatKg(order.forwardedToPurchaseKg, language)}
+                        </span>{' '}
+                        · {t('purchase.purchasedTotal')}:{' '}
+                        <span className="font-semibold text-[#1b5e20]">
+                          {formatKg(bought, language)}
+                        </span>{' '}
+                        · {t('purchase.remainingToBuy')}:{' '}
+                        <span
+                          className={`font-semibold ${
+                            remaining > 0 ? 'text-amber-700' : 'text-emerald-700'
+                          }`}
+                        >
+                          {formatKg(remaining, language)}
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('workspace')}
+                      className="rounded-xl bg-[#1b5e20] px-4 py-2 text-xs font-semibold text-white hover:bg-[#144718]"
+                    >
+                      {t('dashboard.openWorkspace')}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <TeamOrdersOverview
+          orders={state.orders}
+          transportPrepThresholdPct={threshold}
+          onInspectHistory={setHistoryOrder}
+          onOpenWorkspace={() => setActiveTab('workspace')}
+        />
+
+        <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+      </div>
+    );
+  }
+
   // TRANSPORT DASHBOARD
   if (currentRole === 'transport') {
     const activeAllocs = state.orders
@@ -618,6 +1003,7 @@ export function RoleDashboardView() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
                       <PriorityBadge priority={order.priority} />
+                      <FarmTypeBadge farmType={alloc.allocationTier} />
                       <span className="text-sm font-semibold text-[#1a241e]">{farmName}</span>
                     </div>
                     <span className="text-sm font-bold text-[#1b5e20]">
@@ -652,17 +1038,35 @@ export function RoleDashboardView() {
   }
 
   // WAREHOUSE DASHBOARD
-  const deliveries = state.orders.flatMap((order) =>
+  const farmDeliveries = state.orders.flatMap((order) =>
     order.allocations
       .filter((a) => a.pickupDone)
       .map((alloc) => ({
+        id: alloc.id,
+        kind: 'farm' as const,
         order,
-        alloc,
-        farmName: getFarmName(alloc.farmId, alloc.farmNameSnapshot),
+        sourceName: getFarmName(alloc.farmId, alloc.farmNameSnapshot),
+        farmType: alloc.allocationTier,
+        qtyKg: alloc.allocatedQtyKg,
+        receivedDone: alloc.receivedDone,
       })),
   );
-  const incoming = deliveries.filter((d) => !d.alloc.receivedDone);
-  const received = deliveries.filter((d) => d.alloc.receivedDone);
+  const directPurchaseDeliveries = state.orders.flatMap((order) =>
+    (order.purchases ?? [])
+      .filter((p) => p.status !== 'sourcing')
+      .map((purchase) => ({
+        id: purchase.id,
+        kind: 'purchase' as const,
+        order,
+        sourceName: purchase.supplierName,
+        farmType: undefined,
+        qtyKg: purchase.quantityKg,
+        receivedDone: purchase.status === 'received',
+      })),
+  );
+  const deliveries = [...farmDeliveries, ...directPurchaseDeliveries];
+  const incoming = deliveries.filter((d) => !d.receivedDone);
+  const received = deliveries.filter((d) => d.receivedDone);
   const activeOrdersCount = state.orders.filter((o) => o.status !== 'completed').length;
 
   return (
@@ -720,19 +1124,29 @@ export function RoleDashboardView() {
           {incoming.length === 0 ? (
             <p className="py-5 text-center text-sm text-[#5a6b60]">{t('warehouse.emptyIncoming')}</p>
           ) : (
-            incoming.map(({ order, alloc, farmName }) => (
+            incoming.map((item) => (
               <div
-                key={alloc.id}
+                key={item.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-3"
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
-                    <PriorityBadge priority={order.priority} />
-                    <span className="text-sm font-semibold text-[#1a241e]">{farmName}</span>
+                    <span className="text-sm font-bold text-[#1b5e20]">{item.order.reference}</span>
+                    <PriorityBadge priority={item.order.priority} />
+                    {item.kind === 'purchase' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 ring-1 ring-blue-700/15">
+                        <ShoppingCart className="h-3 w-3" />
+                        {t('sourcing.directDeliveryBadge')}
+                      </span>
+                    ) : (
+                      <FarmTypeBadge farmType={item.farmType} />
+                    )}
+                    <span className="text-sm font-semibold text-[#1a241e]">
+                      {item.sourceName}
+                    </span>
                   </div>
                   <p className="mt-1 text-sm text-[#5a6b60]">
-                    {order.product} · {formatKg(alloc.allocatedQtyKg, language)}
+                    {item.order.product} · {formatKg(item.qtyKg, language)}
                   </p>
                 </div>
                 <button

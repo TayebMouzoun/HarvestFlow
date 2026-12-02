@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
 import type { FarmAllocation, Order } from '../../types/domain';
 import { formatDateTime, formatKg } from '../../utils/format';
-import { PriorityBadge, ProgressBar } from '../../components/ui/Badges';
+import { FarmTypeBadge, PriorityBadge, ProgressBar } from '../../components/ui/Badges';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
 
@@ -98,6 +98,7 @@ export function TransportView() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
               <PriorityBadge priority={order.priority} />
+              <FarmTypeBadge farmType={alloc.allocationTier} />
               {bucket === 'ready' && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#1b5e20] px-2.5 py-1 text-xs font-semibold text-white">
                   <Truck className="h-3.5 w-3.5" />

@@ -11,6 +11,7 @@ import {
   Plus,
   Settings,
   ShieldCheck,
+  ShoppingCart,
   Sprout,
   Truck,
   UserPlus,
@@ -21,14 +22,16 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { DepartmentKey } from '../../auth/permissions';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
-import type { DemoUser, Farm, Language, Order, UserRole } from '../../types/domain';
+import type { DemoUser, Farm, FarmType, Language, Order, UserRole } from '../../types/domain';
 import { formatKg } from '../../utils/format';
-import { OrderStatusBadge, PriorityBadge } from '../../components/ui/Badges';
+import { FarmTypeBadge, OrderStatusBadge, PriorityBadge } from '../../components/ui/Badges';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
 import { CommercialView } from '../commercial/CommercialView';
 import { FarmCoordinatorView } from '../harvest/FarmCoordinatorView';
+import { ProducerManagerView } from '../harvest/ProducerManagerView';
+import { PurchaseAgentView } from '../purchase/PurchaseAgentView';
 import { TransportView } from '../transport/TransportView';
 import { WarehouseView } from '../warehouse/WarehouseView';
 
@@ -37,6 +40,8 @@ type AdminMode = 'dashboard' | 'departments' | 'management';
 const ALL_USER_ROLES: UserRole[] = [
   'commercial',
   'farm_coordinator',
+  'producer_manager',
+  'purchase_agent',
   'transport',
   'warehouse',
   'viewer',
@@ -49,6 +54,8 @@ const DEPARTMENTS: Array<{
 }> = [
   { key: 'commercial', icon: ClipboardList },
   { key: 'farm_coordinator', icon: Sprout },
+  { key: 'producer_manager', icon: Users },
+  { key: 'purchase_agent', icon: ShoppingCart },
   { key: 'transport', icon: Truck },
   { key: 'warehouse', icon: PackageCheck },
 ];
@@ -93,12 +100,14 @@ export function AdminView({ mode }: { mode: AdminMode }) {
   // Add Farm state
   const [newFarmName, setNewFarmName] = useState('');
   const [newFarmCode, setNewFarmCode] = useState('');
+  const [newFarmType, setNewFarmType] = useState<FarmType>('own');
   const [farmError, setFarmError] = useState<string | null>(null);
 
   // Inline Edit Farm state
   const [editingFarmId, setEditingFarmId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editCode, setEditCode] = useState('');
+  const [editFarmType, setEditFarmType] = useState<FarmType>('own');
   const [editError, setEditError] = useState<string | null>(null);
 
   // Harvest Settings draft state
@@ -200,24 +209,26 @@ export function AdminView({ mode }: { mode: AdminMode }) {
   const handleAddFarm = async (e: React.FormEvent) => {
     e.preventDefault();
     setFarmError(null);
-    const res = await addFarm(newFarmName, newFarmCode);
+    const res = await addFarm(newFarmName, newFarmCode, newFarmType);
     if (!res.ok) {
       setFarmError(res.errorMessage ?? (res.errorKey ? t(res.errorKey) : null));
       return;
     }
     setNewFarmName('');
     setNewFarmCode('');
+    setNewFarmType('own');
   };
 
   const startEditFarm = (farm: Farm) => {
     setEditingFarmId(farm.id);
     setEditName(farm.name);
     setEditCode(farm.code ?? '');
+    setEditFarmType(farm.farmType ?? 'own');
     setEditError(null);
   };
 
   const saveEditFarm = async (farmId: string) => {
-    const res = await updateFarm(farmId, editName, editCode);
+    const res = await updateFarm(farmId, editName, editCode, editFarmType);
     if (!res.ok) {
       setEditError(res.errorMessage ?? (res.errorKey ? t(res.errorKey) : null));
       return;
@@ -423,6 +434,8 @@ export function AdminView({ mode }: { mode: AdminMode }) {
 
         {adminDepartment === 'commercial' && <CommercialView />}
         {adminDepartment === 'farm_coordinator' && <FarmCoordinatorView />}
+        {adminDepartment === 'producer_manager' && <ProducerManagerView />}
+        {adminDepartment === 'purchase_agent' && <PurchaseAgentView />}
         {adminDepartment === 'transport' && <TransportView />}
         {adminDepartment === 'warehouse' && <WarehouseView />}
       </div>
@@ -491,7 +504,7 @@ export function AdminView({ mode }: { mode: AdminMode }) {
             <h2 className="text-base font-semibold text-[#1a241e]">{t('admin.addFarmTitle')}</h2>
             <p className="mt-1 text-xs text-[#5a6b60]">{t('admin.farmsSubtitle')}</p>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_180px_auto]">
+            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_160px_220px_auto]">
               <input
                 type="text"
                 required
@@ -509,6 +522,15 @@ export function AdminView({ mode }: { mode: AdminMode }) {
                 aria-label={t('admin.farmCodeLabel')}
                 className="min-h-12 rounded-xl border border-emerald-900/15 px-4 text-sm text-[#1a241e] outline-none focus:border-[#1b5e20]"
               />
+              <select
+                value={newFarmType}
+                onChange={(e) => setNewFarmType(e.target.value as FarmType)}
+                aria-label={t('admin.farmTypeLabel')}
+                className="min-h-12 rounded-xl border border-emerald-900/15 bg-white px-3 text-sm font-medium text-[#1a241e] outline-none focus:border-[#1b5e20]"
+              >
+                <option value="own">{t('admin.farmTypeOwn')}</option>
+                <option value="producer">{t('admin.farmTypeProducer')}</option>
+              </select>
               <button
                 type="submit"
                 className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-[#1b5e20] px-5 text-sm font-semibold text-white hover:bg-[#144718]"
@@ -543,8 +565,17 @@ export function AdminView({ mode }: { mode: AdminMode }) {
                             value={editCode}
                             onChange={(e) => setEditCode(e.target.value)}
                             placeholder={t('admin.farmCodePlaceholder')}
-                            className="min-h-11 rounded-xl border border-emerald-900/20 px-3 text-sm sm:w-36"
+                            className="min-h-11 rounded-xl border border-emerald-900/20 px-3 text-sm sm:w-32"
                           />
+                          <select
+                            value={editFarmType}
+                            onChange={(e) => setEditFarmType(e.target.value as FarmType)}
+                            aria-label={t('admin.farmTypeLabel')}
+                            className="min-h-11 rounded-xl border border-emerald-900/20 bg-white px-3 text-sm font-medium sm:w-52"
+                          >
+                            <option value="own">{t('admin.farmTypeOwn')}</option>
+                            <option value="producer">{t('admin.farmTypeProducer')}</option>
+                          </select>
                           <div className="flex gap-2">
                             <button
                               type="button"
@@ -570,6 +601,7 @@ export function AdminView({ mode }: { mode: AdminMode }) {
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-[#1a241e]">{farm.name}</span>
+                            <FarmTypeBadge farmType={farm.farmType} />
                             {farm.code && (
                               <span className="rounded-md bg-[#f6f9f6] px-2 py-0.5 text-xs font-medium text-[#5a6b60]">
                                 {farm.code}

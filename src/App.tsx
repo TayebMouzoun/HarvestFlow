@@ -8,6 +8,8 @@ import { SupabaseLoginView } from './features/auth/SupabaseLoginView';
 import { RoleDashboardView } from './features/dashboards/RoleDashboardView';
 import { CommercialView } from './features/commercial/CommercialView';
 import { FarmCoordinatorView } from './features/harvest/FarmCoordinatorView';
+import { ProducerManagerView } from './features/harvest/ProducerManagerView';
+import { PurchaseAgentView } from './features/purchase/PurchaseAgentView';
 import { TransportView } from './features/transport/TransportView';
 import { WarehouseView } from './features/warehouse/WarehouseView';
 import { ViewerView } from './features/viewer/ViewerView';
@@ -97,6 +99,10 @@ function AuthorizedContent() {
       return <CommercialView />;
     case 'farm_coordinator':
       return <FarmCoordinatorView />;
+    case 'producer_manager':
+      return <ProducerManagerView />;
+    case 'purchase_agent':
+      return <PurchaseAgentView />;
     case 'transport':
       return <TransportView />;
     case 'warehouse':

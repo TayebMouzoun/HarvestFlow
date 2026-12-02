@@ -10,8 +10,10 @@ import {
   PackageCheck,
   RotateCcw,
   Settings2,
+  ShoppingCart,
   Sprout,
   Truck,
+  Users,
   Wrench,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +29,8 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 const DEMO_ROLES: UserRole[] = [
   'commercial',
   'farm_coordinator',
+  'producer_manager',
+  'purchase_agent',
   'transport',
   'warehouse',
   'viewer',
@@ -47,6 +51,8 @@ function getNavIcon(tabId: NavTabId, role: UserRole) {
       return History;
     case 'workspace':
       if (role === 'farm_coordinator') return Sprout;
+      if (role === 'producer_manager') return Users;
+      if (role === 'purchase_agent') return ShoppingCart;
       if (role === 'transport') return Truck;
       if (role === 'warehouse') return PackageCheck;
       if (role === 'viewer') return Eye;

@@ -6,6 +6,7 @@ import {
   History,
   PackageCheck,
   Search,
+  ShoppingCart,
   Sprout,
   Truck,
   X,
@@ -19,7 +20,13 @@ import {
   isWithinDateRange,
   type DateRangeFilter,
 } from '../../utils/format';
-import { OrderStatusBadge, PriorityBadge, ProgressBar } from '../../components/ui/Badges';
+import {
+  FarmTypeBadge,
+  OrderStatusBadge,
+  PriorityBadge,
+  ProgressBar,
+  SourcingBreakdownBar,
+} from '../../components/ui/Badges';
 import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
 
 interface ViewerViewProps {
@@ -109,9 +116,13 @@ export function ViewerView({ mode }: ViewerViewProps) {
         </button>
       </div>
 
-      {/* End-to-end farm pipeline visibility (strictly read-only) */}
-      <div className="mt-4 border-t border-emerald-900/8 pt-3.5">
-        {order.allocations.length === 0 ? (
+      {/* End-to-end pipeline visibility (strictly read-only) */}
+      <div className="mt-4 space-y-3 border-t border-emerald-900/8 pt-3.5">
+        <SourcingBreakdownBar order={order} language={language} />
+
+        {order.allocations.length === 0 &&
+        order.purchases.length === 0 &&
+        order.forwardedToProducerKg === 0 ? (
           <p className="flex items-center gap-2 text-xs font-medium text-amber-800">
             <Sprout className="h-4 w-4" />
             {t('commercial.awaitingJuan')}
@@ -126,8 +137,9 @@ export function ViewerView({ mode }: ViewerViewProps) {
                   className="rounded-xl border border-emerald-900/8 bg-[#fafcfa] p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-sm font-semibold text-[#1a241e]">
-                      {farmName}{' '}
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#1a241e]">
+                      <span>{farmName}</span>
+                      <FarmTypeBadge farmType={alloc.allocationTier} />
                       <span className="font-normal text-[#5a6b60]">
                         · {formatKg(alloc.allocatedQtyKg, language)}
                       </span>
@@ -183,6 +195,39 @@ export function ViewerView({ mode }: ViewerViewProps) {
                 </div>
               );
             })}
+
+            {order.purchases.map((purchase) => (
+              <div
+                key={purchase.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#1a241e]">
+                  <ShoppingCart className="h-4 w-4 text-amber-700" />
+                  <span>{purchase.supplierName}</span>
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                    {t('warehouse.directSupplierBadge')}
+                  </span>
+                  <span className="font-normal text-[#5a6b60]">
+                    · {formatKg(purchase.quantityKg, language)}
+                  </span>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    purchase.receivedDone
+                      ? 'bg-[#1b5e20] text-white'
+                      : purchase.status === 'dispatched_to_station'
+                        ? 'bg-sky-100 text-sky-900'
+                        : 'bg-amber-100 text-amber-900'
+                  }`}
+                >
+                  {purchase.receivedDone
+                    ? t('purchase.statusReceived')
+                    : purchase.status === 'dispatched_to_station'
+                      ? t('purchase.statusDispatched')
+                      : t('purchase.statusSourcing')}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>

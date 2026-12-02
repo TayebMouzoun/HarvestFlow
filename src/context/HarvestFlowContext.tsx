@@ -12,6 +12,7 @@ import {
   fetchOwnProfile,
   fetchWorkspaceSnapshot,
   invokeAdminManageUsers,
+  rpcAddPurchaseOrder,
   rpcAdminAddFarm,
   rpcAdminSetMaintenanceMode,
   rpcAdminToggleFarmActive,
@@ -19,11 +20,17 @@ import {
   rpcAdminUpdateHarvestSettings,
   rpcAdminUpdateProductSuggestions,
   rpcConfirmPickupDone,
+  rpcConfirmPurchaseReceived,
   rpcConfirmWarehouseReceived,
   rpcCorrectFarmProgress,
   rpcCreateOrder,
+  rpcDeletePurchaseOrder,
+  rpcDispatchPurchaseToStation,
+  rpcFlagPurchaseShortfall,
   rpcMarkAllNotificationsRead,
   rpcMarkNotificationRead,
+  rpcProducerSaveAllocations,
+  rpcProducerStartHarvesting,
   rpcSaveOrderAllocations,
   rpcStartHarvesting,
   rpcTriggerActiveReminders,
@@ -35,12 +42,14 @@ import type {
   DemoUser,
   Farm,
   FarmAllocation,
+  FarmType,
   HarvestFlowState,
   HarvestSettings,
   HistoryEvent,
   Language,
   Order,
   OrderPriority,
+  PurchaseOrder,
   UserRole,
 } from '../types/domain';
 import { makeId } from '../utils/format';
@@ -137,8 +146,18 @@ interface HarvestFlowContextValue {
   getUserSavedLanguage: (user: DemoUser) => Language;
   hasPermission: (permission: Permission) => boolean;
   createOrder: (input: CreateOrderInput) => void;
-  saveOrderAllocations: (orderId: string, items: AllocationDraftItem[]) => void;
+  saveOrderAllocations: (
+    orderId: string,
+    items: AllocationDraftItem[],
+    forwardRemainder?: boolean,
+  ) => void;
   startHarvesting: (orderId: string) => void;
+  saveProducerAllocations: (
+    orderId: string,
+    items: AllocationDraftItem[],
+    forwardRemainder?: boolean,
+  ) => void;
+  startProducerHarvesting: (orderId: string) => void;
   updateFarmProgress: (orderId: string, allocationId: string, newPct: number) => void;
   correctFarmProgress: (
     orderId: string,
@@ -147,10 +166,26 @@ interface HarvestFlowContextValue {
     reason?: string,
   ) => void;
   triggerActiveReminders: () => void;
+  addPurchaseOrder: (input: {
+    orderId: string;
+    supplierName: string;
+    quantityKg: number;
+    notes?: string;
+    dispatchNow?: boolean;
+  }) => Promise<ActionResult>;
+  dispatchPurchaseToStation: (purchaseId: string) => void;
+  deletePurchaseOrder: (purchaseId: string) => void;
+  flagPurchaseShortfall: (orderId: string, note: string) => Promise<ActionResult>;
   confirmPickupDone: (orderId: string, allocationId: string) => void;
   confirmWarehouseReceived: (orderId: string, allocationId: string) => void;
-  addFarm: (name: string, code?: string) => Promise<ActionResult>;
-  updateFarm: (farmId: string, name: string, code?: string) => Promise<ActionResult>;
+  confirmPurchaseReceived: (orderId: string, purchaseId: string) => void;
+  addFarm: (name: string, code?: string, farmType?: FarmType) => Promise<ActionResult>;
+  updateFarm: (
+    farmId: string,
+    name: string,
+    code?: string,
+    farmType?: FarmType,
+  ) => Promise<ActionResult>;
   toggleFarmActive: (farmId: string) => void;
   updateHarvestSettings: (settings: HarvestSettings) => void;
   addUser: (input: CreateUserInput) => Promise<ActionResult>;
@@ -181,20 +216,45 @@ function loadDemoState(): HarvestFlowState {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<HarvestFlowState>;
       if (parsed && Array.isArray(parsed.orders) && Array.isArray(parsed.farms) && parsed.settings) {
-        const users =
+        const seed = createInitialSeedState();
+        const rawUsers =
           Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : INITIAL_USERS;
+        const knownIds = new Set(rawUsers.map((u) => u.id));
+        const mergedUsers = [
+          ...rawUsers,
+          ...INITIAL_USERS.filter((u) => !knownIds.has(u.id)),
+        ];
+        const farms = parsed.farms.map((f) => ({
+          ...f,
+          farmType: f.farmType === 'producer' ? ('producer' as const) : ('own' as const),
+        }));
+        const orders = parsed.orders.map((o) => ({
+          ...o,
+          forwardedToProducerKg: Number(o.forwardedToProducerKg ?? 0),
+          forwardedToPurchaseKg: Number(o.forwardedToPurchaseKg ?? 0),
+          purchases: Array.isArray(o.purchases) ? o.purchases : [],
+          allocations: Array.isArray(o.allocations)
+            ? o.allocations.map((a) => ({
+                ...a,
+                allocationTier:
+                  a.allocationTier === 'producer' ? ('producer' as const) : ('own' as const),
+              }))
+            : [],
+        }));
         return {
-          ...createInitialSeedState(),
+          ...seed,
           ...parsed,
+          farms,
+          orders,
           settings: {
-            ...createInitialSeedState().settings,
+            ...seed.settings,
             ...parsed.settings,
             productSuggestions: Array.isArray(parsed.settings.productSuggestions)
               ? parsed.settings.productSuggestions
               : [...PRODUCT_SUGGESTIONS],
             maintenanceMode: Boolean(parsed.settings.maintenanceMode),
           },
-          users,
+          users: mergedUsers,
         };
       }
     }
@@ -359,7 +419,10 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     const reminders = relevant.filter((n) => n.type === 'harvest_reminder');
     const others = relevant.filter((n) => n.type !== 'harvest_reminder');
 
-    if (reminders.length > 0 && currentRole === 'farm_coordinator') {
+    if (
+      reminders.length > 0 &&
+      (currentRole === 'farm_coordinator' || currentRole === 'producer_manager')
+    ) {
       setReminderPopupNotifications((prev) => {
         const existingIds = new Set(prev.map((x) => x.id));
         const merged = [...reminders.filter((r) => !existingIds.has(r.id)), ...prev];
@@ -490,6 +553,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       .channel('harvestflow-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'farm_allocations' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_orders' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'farms' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'harvest_progress_steps' }, scheduleRefresh)
       .on(
@@ -635,7 +699,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
         const farmsById = new Map(prev.farms.map((f) => [f.id, f.name]));
         const newNotifs: AppNotification[] = dueItems.map(({ order, alloc }) => ({
           id: makeId('notif'),
-          targetRole: 'farm_coordinator',
+          targetRole: alloc.allocationTier === 'producer' ? 'producer_manager' : 'farm_coordinator',
           type: 'harvest_reminder',
           severity: order.priority === 'urgent' ? 'urgent' : 'warning',
           titleKey: 'notifications.types.harvest_reminder_title',
@@ -826,7 +890,10 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       status: 'pending_allocation',
       createdBy: currentUser.name,
       createdAt: now,
+      forwardedToProducerKg: 0,
+      forwardedToPurchaseKg: 0,
       allocations: [],
+      purchases: [],
     };
 
     const notif: AppNotification = {
@@ -873,66 +940,148 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     pushToast(t('commercial.createdSuccess', { ref: reference }), 'success');
   };
 
-  const saveOrderAllocations = (orderId: string, items: AllocationDraftItem[]) => {
+  const saveOrderAllocations = (
+    orderId: string,
+    items: AllocationDraftItem[],
+    forwardRemainder = false,
+  ) => {
     if (!guardPermission('harvest.allocate')) return;
 
     if (backendMode === 'supabase') {
-      void rpcSaveOrderAllocations(orderId, items)
-        .then(() => refreshSupabaseData())
+      void rpcSaveOrderAllocations(orderId, items, forwardRemainder)
+        .then(() => {
+          const target = state.orders.find((o) => o.id === orderId);
+          const total = items.reduce((s, i) => s + i.allocatedQtyKg, 0);
+          if (forwardRemainder && target && target.quantityKg - total > 0) {
+            pushToast(
+              t('sourcing.forwardedToProducerBadge', {
+                qty: `${target.quantityKg - total} kg`,
+              }),
+              'info',
+            );
+          }
+          return refreshSupabaseData();
+        })
         .catch(handleSupabaseMutationError);
       return;
     }
 
     const now = new Date().toISOString();
-    setState((prev) => {
-      const target = prev.orders.find((o) => o.id === orderId);
-      if (!target || target.status === 'in_progress' || target.status === 'completed') {
-        return prev;
-      }
+    const targetOrder = state.orders.find((o) => o.id === orderId);
+    if (!targetOrder || targetOrder.status === 'completed' || targetOrder.harvestStartedAt) return;
 
-      const activeFarmsById = new Map(prev.farms.filter((f) => f.isActive).map((f) => [f.id, f]));
-      const allocations: FarmAllocation[] = items
-        .filter((item) => item.allocatedQtyKg > 0 && activeFarmsById.has(item.farmId))
-        .map((item) => {
-          const farm = activeFarmsById.get(item.farmId)!;
-          return {
-            id: makeId('alloc'),
-            orderId,
-            farmId: farm.id,
-            farmNameSnapshot: farm.name,
-            allocatedQtyKg: item.allocatedQtyKg,
-            harvestStatus: 'pending',
-            currentProgressPct: 0,
-            prepAlertSent: false,
-            pickupDone: false,
-            receivedDone: false,
-            progressHistory: [],
-          };
-        });
+    const hasDownstream =
+      targetOrder.allocations.some((a) => a.allocationTier === 'producer') ||
+      targetOrder.purchases.length > 0 ||
+      targetOrder.forwardedToPurchaseKg > 0;
+    if (hasDownstream) return;
 
-      if (allocations.length === 0) return prev;
+    const activeOwnFarms = new Map(
+      state.farms.filter((f) => f.isActive && f.farmType === 'own').map((f) => [f.id, f]),
+    );
+    const newOwnAllocations: FarmAllocation[] = items
+      .filter((item) => item.allocatedQtyKg > 0 && activeOwnFarms.has(item.farmId))
+      .map((item) => {
+        const farm = activeOwnFarms.get(item.farmId)!;
+        return {
+          id: makeId('alloc'),
+          orderId,
+          farmId: farm.id,
+          farmNameSnapshot: farm.name,
+          allocatedQtyKg: item.allocatedQtyKg,
+          allocationTier: 'own',
+          harvestStatus: 'pending',
+          currentProgressPct: 0,
+          prepAlertSent: false,
+          pickupDone: false,
+          receivedDone: false,
+          progressHistory: [],
+        };
+      });
 
-      const summary = allocations.map((a) => `${a.farmNameSnapshot} (${a.allocatedQtyKg} kg)`).join(', ');
+    const totalAllocated = newOwnAllocations.reduce((s, a) => s + a.allocatedQtyKg, 0);
+    if (totalAllocated > targetOrder.quantityKg) return;
+    if (!forwardRemainder && (newOwnAllocations.length === 0 || totalAllocated !== targetOrder.quantityKg)) {
+      return;
+    }
+    const rem = targetOrder.quantityKg - totalAllocated;
+    if (forwardRemainder && rem <= 0) return;
 
-      const hist: HistoryEvent = {
+    const newHistory: HistoryEvent[] = [];
+    const newNotifs: AppNotification[] = [];
+
+    if (totalAllocated > 0) {
+      const summary = newOwnAllocations
+        .map((a) => `${a.farmNameSnapshot} (${a.allocatedQtyKg} kg)`)
+        .join(', ');
+      newHistory.unshift({
         id: makeId('hist'),
         orderId,
-        orderRef: target.reference,
+        orderRef: targetOrder.reference,
         actorName: currentUser.name,
         actorRole: currentUser.role,
         actionKey: 'history.actions.farms_allocated',
         params: { summary },
         occurredAt: now,
-      };
+      });
+    }
 
-      return {
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === orderId ? { ...o, status: 'allocated', allocatedAt: now, allocations } : o,
-        ),
-        history: [hist, ...prev.history],
-      };
-    });
+    if (rem > 0) {
+      newHistory.unshift({
+        id: makeId('hist'),
+        orderId,
+        orderRef: targetOrder.reference,
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        actionKey: 'history.actions.forwarded_to_producer',
+        params: { qty: rem, ownQty: totalAllocated },
+        occurredAt: now,
+      });
+
+      newNotifs.push({
+        id: makeId('notif'),
+        targetRole: 'producer_manager',
+        type: 'forwarded_to_producer',
+        severity: targetOrder.priority === 'urgent' ? 'urgent' : 'info',
+        titleKey: 'notifications.types.forwarded_to_producer_title',
+        messageKey: 'notifications.types.forwarded_to_producer_body',
+        params: {
+          ref: targetOrder.reference,
+          qty: rem,
+          product: targetOrder.product,
+          totalQty: targetOrder.quantityKg,
+        },
+        orderId,
+        isRead: false,
+        createdAt: now,
+      });
+    }
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: o.status === 'pending_allocation' ? 'allocated' : o.status,
+              allocatedAt: o.allocatedAt ?? now,
+              forwardedToProducerKg: rem,
+              producerForwardedAt: rem > 0 ? now : undefined,
+              producerForwardedBy: rem > 0 ? currentUser.name : undefined,
+              allocations: [
+                ...newOwnAllocations,
+                ...o.allocations.filter((a) => a.allocationTier !== 'own'),
+              ],
+            }
+          : o,
+      ),
+      notifications: [...newNotifs, ...prev.notifications],
+      history: [...newHistory, ...prev.history],
+    }));
+
+    if (rem > 0) {
+      pushToast(t('sourcing.forwardedToProducerBadge', { qty: `${rem} kg` }), 'info');
+    }
   };
 
   const startHarvesting = (orderId: string) => {
@@ -951,7 +1100,8 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     }
 
     const now = new Date().toISOString();
-    if (targetOrder.status !== 'allocated' || targetOrder.allocations.length === 0) return;
+    const ownAllocs = targetOrder.allocations.filter((a) => a.allocationTier === 'own');
+    if (targetOrder.harvestStartedAt || ownAllocs.length === 0) return;
 
     const notif: AppNotification = {
       id: makeId('notif'),
@@ -962,7 +1112,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       messageKey: 'notifications.types.harvest_started_body',
       params: {
         ref: targetOrder.reference,
-        farmsCount: targetOrder.allocations.length,
+        farmsCount: ownAllocs.length,
         qty: targetOrder.quantityKg,
         product: targetOrder.product,
       },
@@ -990,12 +1140,16 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
               ...o,
               status: 'in_progress',
               harvestStartedAt: now,
-              allocations: o.allocations.map((a) => ({
-                ...a,
-                harvestStatus: 'in_progress',
-                harvestStartedAt: now,
-                lastReminderAt: now,
-              })),
+              allocations: o.allocations.map((a) =>
+                a.allocationTier === 'own'
+                  ? {
+                      ...a,
+                      harvestStatus: 'in_progress',
+                      harvestStartedAt: now,
+                      lastReminderAt: now,
+                    }
+                  : a,
+              ),
             }
           : o,
       ),
@@ -1006,11 +1160,243 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     pushToast(t('harvest.harvestStartedToast', { ref: targetOrder.reference }), 'success');
   };
 
+  const saveProducerAllocations = (
+    orderId: string,
+    items: AllocationDraftItem[],
+    forwardRemainder = false,
+  ) => {
+    if (!guardPermission('producer.allocate')) return;
+
+    if (backendMode === 'supabase') {
+      void rpcProducerSaveAllocations(orderId, items, forwardRemainder)
+        .then(() => {
+          const target = state.orders.find((o) => o.id === orderId);
+          const total = items.reduce((s, i) => s + i.allocatedQtyKg, 0);
+          const budget = target?.forwardedToProducerKg ?? 0;
+          if (forwardRemainder && target && budget - total > 0) {
+            pushToast(
+              t('producer.forwardedToPurchaseToast', {
+                qty: budget - total,
+                ref: target.reference,
+              }),
+              'info',
+            );
+          }
+          return refreshSupabaseData();
+        })
+        .catch(handleSupabaseMutationError);
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const targetOrder = state.orders.find((o) => o.id === orderId);
+    if (
+      !targetOrder ||
+      targetOrder.forwardedToProducerKg <= 0 ||
+      targetOrder.status === 'completed' ||
+      targetOrder.producerHarvestStartedAt ||
+      targetOrder.purchases.length > 0
+    ) {
+      return;
+    }
+
+    const activeProducerFarms = new Map(
+      state.farms.filter((f) => f.isActive && f.farmType === 'producer').map((f) => [f.id, f]),
+    );
+    const newProducerAllocations: FarmAllocation[] = items
+      .filter((item) => item.allocatedQtyKg > 0 && activeProducerFarms.has(item.farmId))
+      .map((item) => {
+        const farm = activeProducerFarms.get(item.farmId)!;
+        return {
+          id: makeId('alloc'),
+          orderId,
+          farmId: farm.id,
+          farmNameSnapshot: farm.name,
+          allocatedQtyKg: item.allocatedQtyKg,
+          allocationTier: 'producer',
+          harvestStatus: 'pending',
+          currentProgressPct: 0,
+          prepAlertSent: false,
+          pickupDone: false,
+          receivedDone: false,
+          progressHistory: [],
+        };
+      });
+
+    const budget = targetOrder.forwardedToProducerKg;
+    const totalAllocated = newProducerAllocations.reduce((s, a) => s + a.allocatedQtyKg, 0);
+    if (totalAllocated > budget) return;
+    if (!forwardRemainder && (newProducerAllocations.length === 0 || totalAllocated !== budget)) {
+      return;
+    }
+    const rem = budget - totalAllocated;
+    if (forwardRemainder && rem <= 0) return;
+
+    const newHistory: HistoryEvent[] = [];
+    const newNotifs: AppNotification[] = [];
+
+    if (totalAllocated > 0) {
+      const summary = newProducerAllocations
+        .map((a) => `${a.farmNameSnapshot} (${a.allocatedQtyKg} kg)`)
+        .join(', ');
+      newHistory.unshift({
+        id: makeId('hist'),
+        orderId,
+        orderRef: targetOrder.reference,
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        actionKey: 'history.actions.producer_farms_allocated',
+        params: { summary },
+        occurredAt: now,
+      });
+    }
+
+    if (rem > 0) {
+      newHistory.unshift({
+        id: makeId('hist'),
+        orderId,
+        orderRef: targetOrder.reference,
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        actionKey: 'history.actions.forwarded_to_purchase',
+        params: { qty: rem, producerQty: totalAllocated },
+        occurredAt: now,
+      });
+
+      newNotifs.push({
+        id: makeId('notif'),
+        targetRole: 'purchase_agent',
+        type: 'forwarded_to_purchase',
+        severity: targetOrder.priority === 'urgent' ? 'urgent' : 'info',
+        titleKey: 'notifications.types.forwarded_to_purchase_title',
+        messageKey: 'notifications.types.forwarded_to_purchase_body',
+        params: {
+          ref: targetOrder.reference,
+          qty: rem,
+          product: targetOrder.product,
+          totalQty: targetOrder.quantityKg,
+        },
+        orderId,
+        isRead: false,
+        createdAt: now,
+      });
+    }
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              forwardedToPurchaseKg: rem,
+              purchaseForwardedAt: rem > 0 ? now : undefined,
+              purchaseForwardedBy: rem > 0 ? currentUser.name : undefined,
+              allocations: [
+                ...o.allocations.filter((a) => a.allocationTier !== 'producer'),
+                ...newProducerAllocations,
+              ],
+            }
+          : o,
+      ),
+      notifications: [...newNotifs, ...prev.notifications],
+      history: [...newHistory, ...prev.history],
+    }));
+
+    if (rem > 0) {
+      pushToast(
+        t('producer.forwardedToPurchaseToast', { qty: rem, ref: targetOrder.reference }),
+        'info',
+      );
+    }
+  };
+
+  const startProducerHarvesting = (orderId: string) => {
+    if (!guardPermission('producer.start')) return;
+    const targetOrder = state.orders.find((o) => o.id === orderId);
+    if (!targetOrder) return;
+
+    if (backendMode === 'supabase') {
+      void rpcProducerStartHarvesting(orderId)
+        .then(() => {
+          pushToast(t('producer.harvestStartedToast', { ref: targetOrder.reference }), 'success');
+          return refreshSupabaseData();
+        })
+        .catch(handleSupabaseMutationError);
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const producerAllocs = targetOrder.allocations.filter((a) => a.allocationTier === 'producer');
+    if (targetOrder.producerHarvestStartedAt || producerAllocs.length === 0) return;
+
+    const notif: AppNotification = {
+      id: makeId('notif'),
+      targetRole: 'transport',
+      type: 'harvest_started',
+      severity: targetOrder.priority === 'urgent' ? 'urgent' : 'info',
+      titleKey: 'notifications.types.harvest_started_title',
+      messageKey: 'notifications.types.harvest_started_body',
+      params: {
+        ref: targetOrder.reference,
+        farmsCount: producerAllocs.length,
+        qty: targetOrder.quantityKg,
+        product: targetOrder.product,
+      },
+      orderId,
+      isRead: false,
+      createdAt: now,
+    };
+
+    const hist: HistoryEvent = {
+      id: makeId('hist'),
+      orderId,
+      orderRef: targetOrder.reference,
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      actionKey: 'history.actions.producer_harvest_started',
+      params: { interval: state.settings.reminderIntervalMinutes },
+      occurredAt: now,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: 'in_progress',
+              producerHarvestStartedAt: now,
+              allocations: o.allocations.map((a) =>
+                a.allocationTier === 'producer'
+                  ? {
+                      ...a,
+                      harvestStatus: 'in_progress',
+                      harvestStartedAt: now,
+                      lastReminderAt: now,
+                    }
+                  : a,
+              ),
+            }
+          : o,
+      ),
+      notifications: [notif, ...prev.notifications],
+      history: [hist, ...prev.history],
+    }));
+
+    pushToast(t('producer.harvestStartedToast', { ref: targetOrder.reference }), 'success');
+  };
+
   const updateFarmProgress = (orderId: string, allocationId: string, newPct: number) => {
-    if (!guardPermission('harvest.update_progress')) return;
     const order = state.orders.find((o) => o.id === orderId);
     const alloc = order?.allocations.find((a) => a.id === allocationId);
     if (!order || !alloc || alloc.harvestStatus !== 'in_progress') return;
+    if (
+      !guardPermission(
+        alloc.allocationTier === 'producer' ? 'producer.update_progress' : 'harvest.update_progress',
+      )
+    ) {
+      return;
+    }
     if (newPct <= alloc.currentProgressPct) return;
     const farmName = getFarmName(alloc.farmId, alloc.farmNameSnapshot);
 
@@ -1144,9 +1530,16 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     correctedPct: number,
     reason?: string,
   ) => {
-    if (!guardPermission('harvest.update_progress')) return;
     const order = state.orders.find((o) => o.id === orderId);
     const alloc = order?.allocations.find((a) => a.id === allocationId);
+    if (!order || !alloc) return;
+    if (
+      !guardPermission(
+        alloc.allocationTier === 'producer' ? 'producer.update_progress' : 'harvest.update_progress',
+      )
+    ) {
+      return;
+    }
     if (
       !order ||
       !alloc ||
@@ -1288,9 +1681,10 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     for (const order of state.orders) {
       if (order.status !== 'in_progress') continue;
       for (const alloc of order.allocations) {
-        if (alloc.harvestStatus === 'in_progress' && alloc.currentProgressPct < 100) {
-          activeItems.push({ order, alloc });
-        }
+        if (alloc.harvestStatus !== 'in_progress' || alloc.currentProgressPct >= 100) continue;
+        if (currentRole === 'farm_coordinator' && alloc.allocationTier !== 'own') continue;
+        if (currentRole === 'producer_manager' && alloc.allocationTier !== 'producer') continue;
+        activeItems.push({ order, alloc });
       }
     }
 
@@ -1301,7 +1695,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
 
     const newNotifs: AppNotification[] = activeItems.map(({ order, alloc }) => ({
       id: makeId('notif'),
-      targetRole: 'farm_coordinator',
+      targetRole: alloc.allocationTier === 'producer' ? 'producer_manager' : 'farm_coordinator',
       type: 'harvest_reminder',
       severity: order.priority === 'urgent' ? 'urgent' : 'warning',
       titleKey: 'notifications.types.harvest_reminder_title',
@@ -1337,6 +1731,308 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     pushToast(t('harvest.reminderSentToast', { count: activeItems.length }), 'warning');
   };
 
+  const isOrderFullyCompleted = (order: Order): boolean => {
+    const ownKg = order.allocations
+      .filter((a) => a.allocationTier === 'own')
+      .reduce((s, a) => s + a.allocatedQtyKg, 0);
+    const producerKg = order.allocations
+      .filter((a) => a.allocationTier === 'producer')
+      .reduce((s, a) => s + a.allocatedQtyKg, 0);
+    const purchaseKg = order.purchases.reduce((s, p) => s + p.quantityKg, 0);
+    if (ownKg + producerKg + purchaseKg !== order.quantityKg) return false;
+    const allocsOk = order.allocations.every(
+      (a) => a.harvestStatus === 'completed' && a.pickupDone && a.receivedDone,
+    );
+    const purchasesOk = order.purchases.every((p) => p.receivedDone);
+    return allocsOk && purchasesOk;
+  };
+
+  const addPurchaseOrder = async (input: {
+    orderId: string;
+    supplierName: string;
+    quantityKg: number;
+    notes?: string;
+    dispatchNow?: boolean;
+  }): Promise<ActionResult> => {
+    if (!guardPermission('purchase.manage')) return { ok: false };
+    const cleanSupplier = input.supplierName.trim();
+    const cleanNotes = input.notes?.trim() || undefined;
+    const qty = Math.round(Number(input.quantityKg) || 0);
+    if (!cleanSupplier) return { ok: false, errorKey: 'purchase.validationSupplierRequired' };
+    if (qty <= 0) return { ok: false, errorKey: 'purchase.validationQuantity' };
+
+    const targetOrder = state.orders.find((o) => o.id === input.orderId);
+    if (!targetOrder || targetOrder.forwardedToPurchaseKg <= 0) return { ok: false };
+    const existingPurchased = targetOrder.purchases.reduce((s, p) => s + p.quantityKg, 0);
+    if (existingPurchased + qty > targetOrder.forwardedToPurchaseKg) {
+      return { ok: false, errorKey: 'purchase.validationBudgetExceeded' };
+    }
+
+    if (backendMode === 'supabase') {
+      try {
+        await rpcAddPurchaseOrder({
+          orderId: input.orderId,
+          supplierName: cleanSupplier,
+          quantityKg: qty,
+          notes: cleanNotes,
+          dispatchNow: input.dispatchNow,
+        });
+        pushToast(
+          input.dispatchNow
+            ? t('purchase.dispatchedToast', { qty, supplier: cleanSupplier })
+            : t('purchase.createdToast', { qty, supplier: cleanSupplier }),
+          'success',
+        );
+        await refreshSupabaseData();
+        return { ok: true };
+      } catch (err) {
+        handleSupabaseMutationError(err);
+        return { ok: false, errorMessage: extractErrorMessage(err) };
+      }
+    }
+
+    const now = new Date().toISOString();
+    const newPurchase: PurchaseOrder = {
+      id: makeId('purch'),
+      orderId: input.orderId,
+      supplierName: cleanSupplier,
+      quantityKg: qty,
+      notes: cleanNotes,
+      status: input.dispatchNow ? 'dispatched_to_station' : 'sourcing',
+      createdBy: currentUser.name,
+      createdAt: now,
+      dispatchedAt: input.dispatchNow ? now : undefined,
+      dispatchedBy: input.dispatchNow ? currentUser.name : undefined,
+      receivedDone: false,
+    };
+
+    const newHistory: HistoryEvent[] = [
+      {
+        id: makeId('hist'),
+        orderId: targetOrder.id,
+        orderRef: targetOrder.reference,
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        actionKey: 'history.actions.purchase_created',
+        params: { supplier: cleanSupplier, qty },
+        occurredAt: now,
+      },
+    ];
+    const newNotifs: AppNotification[] = [];
+
+    if (input.dispatchNow) {
+      newHistory.unshift({
+        id: makeId('hist'),
+        orderId: targetOrder.id,
+        orderRef: targetOrder.reference,
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        actionKey: 'history.actions.purchase_dispatched',
+        params: { supplier: cleanSupplier, qty },
+        occurredAt: now,
+      });
+      newNotifs.push({
+        id: makeId('notif'),
+        targetRole: 'warehouse',
+        type: 'purchase_dispatched',
+        severity: targetOrder.priority === 'urgent' ? 'urgent' : 'info',
+        titleKey: 'notifications.types.purchase_dispatched_title',
+        messageKey: 'notifications.types.purchase_dispatched_body',
+        params: {
+          ref: targetOrder.reference,
+          supplier: cleanSupplier,
+          qty,
+          product: targetOrder.product,
+        },
+        orderId: targetOrder.id,
+        isRead: false,
+        createdAt: now,
+      });
+    }
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === input.orderId
+          ? {
+              ...o,
+              status: o.status === 'completed' ? o.status : 'in_progress',
+              purchases: [...o.purchases, newPurchase],
+            }
+          : o,
+      ),
+      notifications: [...newNotifs, ...prev.notifications],
+      history: [...newHistory, ...prev.history],
+    }));
+
+    pushToast(
+      input.dispatchNow
+        ? t('purchase.dispatchedToast', { qty, supplier: cleanSupplier })
+        : t('purchase.createdToast', { qty, supplier: cleanSupplier }),
+      'success',
+    );
+    return { ok: true };
+  };
+
+  const dispatchPurchaseToStation = (purchaseId: string) => {
+    if (!guardPermission('purchase.manage')) return;
+    const order = state.orders.find((o) => o.purchases.some((p) => p.id === purchaseId));
+    const purchase = order?.purchases.find((p) => p.id === purchaseId);
+    if (!order || !purchase || purchase.status !== 'sourcing') return;
+
+    if (backendMode === 'supabase') {
+      void rpcDispatchPurchaseToStation(purchaseId)
+        .then(() => {
+          pushToast(
+            t('purchase.dispatchedToast', {
+              qty: purchase.quantityKg,
+              supplier: purchase.supplierName,
+            }),
+            'success',
+          );
+          return refreshSupabaseData();
+        })
+        .catch(handleSupabaseMutationError);
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const notif: AppNotification = {
+      id: makeId('notif'),
+      targetRole: 'warehouse',
+      type: 'purchase_dispatched',
+      severity: order.priority === 'urgent' ? 'urgent' : 'info',
+      titleKey: 'notifications.types.purchase_dispatched_title',
+      messageKey: 'notifications.types.purchase_dispatched_body',
+      params: {
+        ref: order.reference,
+        supplier: purchase.supplierName,
+        qty: purchase.quantityKg,
+        product: order.product,
+      },
+      orderId: order.id,
+      isRead: false,
+      createdAt: now,
+    };
+
+    const hist: HistoryEvent = {
+      id: makeId('hist'),
+      orderId: order.id,
+      orderRef: order.reference,
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      actionKey: 'history.actions.purchase_dispatched',
+      params: { supplier: purchase.supplierName, qty: purchase.quantityKg },
+      occurredAt: now,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === order.id
+          ? {
+              ...o,
+              purchases: o.purchases.map((p) =>
+                p.id === purchaseId
+                  ? {
+                      ...p,
+                      status: 'dispatched_to_station',
+                      dispatchedAt: now,
+                      dispatchedBy: currentUser.name,
+                    }
+                  : p,
+              ),
+            }
+          : o,
+      ),
+      notifications: [notif, ...prev.notifications],
+      history: [hist, ...prev.history],
+    }));
+
+    pushToast(
+      t('purchase.dispatchedToast', { qty: purchase.quantityKg, supplier: purchase.supplierName }),
+      'success',
+    );
+  };
+
+  const deletePurchaseOrder = (purchaseId: string) => {
+    if (!guardPermission('purchase.manage')) return;
+    const order = state.orders.find((o) => o.purchases.some((p) => p.id === purchaseId));
+    const purchase = order?.purchases.find((p) => p.id === purchaseId);
+    if (!order || !purchase || purchase.status !== 'sourcing') return;
+
+    if (backendMode === 'supabase') {
+      void rpcDeletePurchaseOrder(purchaseId)
+        .then(() => refreshSupabaseData())
+        .catch(handleSupabaseMutationError);
+      return;
+    }
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === order.id
+          ? { ...o, purchases: o.purchases.filter((p) => p.id !== purchaseId) }
+          : o,
+      ),
+    }));
+  };
+
+  const flagPurchaseShortfall = async (orderId: string, note: string): Promise<ActionResult> => {
+    if (!guardPermission('purchase.manage')) return { ok: false };
+    const cleanNote = note.trim();
+    const order = state.orders.find((o) => o.id === orderId);
+    if (!order || !cleanNote) return { ok: false };
+
+    if (backendMode === 'supabase') {
+      try {
+        await rpcFlagPurchaseShortfall(orderId, cleanNote);
+        pushToast(t('purchase.shortfallSentToast'), 'warning');
+        await refreshSupabaseData();
+        return { ok: true };
+      } catch (err) {
+        handleSupabaseMutationError(err);
+        return { ok: false, errorMessage: extractErrorMessage(err) };
+      }
+    }
+
+    const now = new Date().toISOString();
+    const hist: HistoryEvent = {
+      id: makeId('hist'),
+      orderId: order.id,
+      orderRef: order.reference,
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      actionKey: 'history.actions.purchase_shortfall_flagged',
+      params: { note: cleanNote },
+      occurredAt: now,
+    };
+
+    const newNotifs: AppNotification[] = (['commercial', 'admin'] as UserRole[]).map((role) => ({
+      id: makeId('notif'),
+      targetRole: role,
+      type: 'sourcing_shortfall',
+      severity: 'urgent',
+      titleKey: 'notifications.types.sourcing_shortfall_title',
+      messageKey: 'notifications.types.sourcing_shortfall_body',
+      params: { ref: order.reference, product: order.product, note: cleanNote },
+      orderId: order.id,
+      isRead: false,
+      createdAt: now,
+    }));
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === orderId ? { ...o, shortfallFlagged: true, shortfallNote: cleanNote } : o,
+      ),
+      notifications: [...newNotifs, ...prev.notifications],
+      history: [hist, ...prev.history],
+    }));
+
+    pushToast(t('purchase.shortfallSentToast'), 'warning');
+    return { ok: true };
+  };
   const confirmPickupDone = (orderId: string, allocationId: string) => {
     if (!guardPermission('transport.confirm_pickup')) return;
     const order = state.orders.find((o) => o.id === orderId);
@@ -1434,9 +2130,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
         : a,
     );
 
-    const allDone =
-      updatedAllocations.length > 0 &&
-      updatedAllocations.every((a) => a.harvestStatus === 'completed' && a.pickupDone && a.receivedDone);
+    const allDone = isOrderFullyCompleted({ ...order, allocations: updatedAllocations });
 
     const newHistory: HistoryEvent[] = [
       {
@@ -1505,9 +2199,128 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  const confirmPurchaseReceived = (orderId: string, purchaseId: string) => {
+    if (!guardPermission('warehouse.confirm_received')) return;
+    const order = state.orders.find((o) => o.id === orderId);
+    const purchase = order?.purchases.find((p) => p.id === purchaseId);
+    if (!order || !purchase || purchase.status !== 'dispatched_to_station' || purchase.receivedDone) {
+      return;
+    }
+
+    if (backendMode === 'supabase') {
+      void rpcConfirmPurchaseReceived(orderId, purchaseId)
+        .then((orderCompleted) => {
+          if (orderCompleted) {
+            pushToast(t('warehouse.orderCompletedToast', { ref: order.reference }), 'success');
+          } else {
+            pushToast(
+              t('warehouse.purchaseReceivedToast', {
+                supplier: purchase.supplierName,
+                ref: order.reference,
+              }),
+              'success',
+            );
+          }
+          return refreshSupabaseData();
+        })
+        .catch(handleSupabaseMutationError);
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const updatedPurchases: PurchaseOrder[] = order.purchases.map((p) =>
+      p.id === purchaseId
+        ? {
+            ...p,
+            status: 'received',
+            receivedDone: true,
+            receivedAt: now,
+            receivedBy: currentUser.name,
+          }
+        : p,
+    );
+
+    const allDone = isOrderFullyCompleted({ ...order, purchases: updatedPurchases });
+
+    const newHistory: HistoryEvent[] = [
+      {
+        id: makeId('hist'),
+        orderId: order.id,
+        orderRef: order.reference,
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        actionKey: 'history.actions.purchase_received',
+        params: { supplier: purchase.supplierName, qty: purchase.quantityKg },
+        occurredAt: now,
+      },
+    ];
+
+    const newNotifs: AppNotification[] = [];
+    if (allDone) {
+      newHistory.unshift({
+        id: makeId('hist'),
+        orderId: order.id,
+        orderRef: order.reference,
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        actionKey: 'history.actions.order_completed',
+        params: {},
+        occurredAt: now,
+      });
+
+      const rolesToNotify: UserRole[] = ['commercial', 'admin'];
+      for (const role of rolesToNotify) {
+        newNotifs.push({
+          id: makeId('notif'),
+          targetRole: role,
+          type: 'order_completed',
+          severity: 'success',
+          titleKey: 'notifications.types.order_completed_title',
+          messageKey: 'notifications.types.order_completed_body',
+          params: { ref: order.reference, product: order.product, qty: order.quantityKg },
+          orderId: order.id,
+          isRead: false,
+          createdAt: now,
+        });
+      }
+    }
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: allDone ? 'completed' : o.status,
+              completedAt: allDone ? now : o.completedAt,
+              purchases: updatedPurchases,
+            }
+          : o,
+      ),
+      notifications: [...newNotifs, ...prev.notifications],
+      history: [...newHistory, ...prev.history],
+    }));
+
+    if (allDone) {
+      pushToast(t('warehouse.orderCompletedToast', { ref: order.reference }), 'success');
+    } else {
+      pushToast(
+        t('warehouse.purchaseReceivedToast', {
+          supplier: purchase.supplierName,
+          ref: order.reference,
+        }),
+        'success',
+      );
+    }
+  };
+
   // ---- Admin Farm & Settings Mutations ----
 
-  const addFarm = async (name: string, code?: string): Promise<ActionResult> => {
+  const addFarm = async (
+    name: string,
+    code?: string,
+    farmType: FarmType = 'own',
+  ): Promise<ActionResult> => {
     if (!guardPermission('admin.manage_farms')) return { ok: false };
 
     const cleanName = name.trim();
@@ -1523,7 +2336,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
 
     if (backendMode === 'supabase') {
       try {
-        await rpcAdminAddFarm(cleanName, cleanCode);
+        await rpcAdminAddFarm(cleanName, cleanCode, farmType);
         pushToast(t('admin.farmAddedToast', { name: cleanName }), 'success');
         await refreshSupabaseData();
         return { ok: true };
@@ -1537,6 +2350,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       id: makeId('farm'),
       name: cleanName,
       code: cleanCode,
+      farmType,
       isActive: true,
       createdAt: now,
       updatedAt: now,
@@ -1561,7 +2375,12 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     return { ok: true };
   };
 
-  const updateFarm = async (farmId: string, name: string, code?: string): Promise<ActionResult> => {
+  const updateFarm = async (
+    farmId: string,
+    name: string,
+    code?: string,
+    farmType: FarmType = 'own',
+  ): Promise<ActionResult> => {
     if (!guardPermission('admin.manage_farms')) return { ok: false };
 
     const cleanName = name.trim();
@@ -1578,7 +2397,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
 
     if (backendMode === 'supabase') {
       try {
-        await rpcAdminUpdateFarm(farmId, cleanName, cleanCode);
+        await rpcAdminUpdateFarm(farmId, cleanName, cleanCode, farmType);
         pushToast(t('admin.farmUpdatedToast'), 'success');
         await refreshSupabaseData();
         return { ok: true };
@@ -1600,7 +2419,9 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     setState((prev) => ({
       ...prev,
       farms: prev.farms.map((f) =>
-        f.id === farmId ? { ...f, name: cleanName, code: cleanCode, updatedAt: now } : f,
+        f.id === farmId
+          ? { ...f, name: cleanName, code: cleanCode, farmType, updatedAt: now }
+          : f,
       ),
       history: [hist, ...prev.history],
     }));
@@ -2047,11 +2868,18 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       createOrder,
       saveOrderAllocations,
       startHarvesting,
+      saveProducerAllocations,
+      startProducerHarvesting,
       updateFarmProgress,
       correctFarmProgress,
       triggerActiveReminders,
+      addPurchaseOrder,
+      dispatchPurchaseToStation,
+      deletePurchaseOrder,
+      flagPurchaseShortfall,
       confirmPickupDone,
       confirmWarehouseReceived,
+      confirmPurchaseReceived,
       addFarm,
       updateFarm,
       toggleFarmActive,

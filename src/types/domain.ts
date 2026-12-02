@@ -2,9 +2,15 @@ export type UserRole =
   | 'admin'
   | 'commercial'
   | 'farm_coordinator'
+  | 'producer_manager'
+  | 'purchase_agent'
   | 'transport'
   | 'warehouse'
   | 'viewer';
+
+export type FarmType = 'own' | 'producer';
+
+export type PurchaseOrderStatus = 'sourcing' | 'dispatched_to_station' | 'received';
 
 export type Language = 'fr' | 'es';
 
@@ -33,6 +39,7 @@ export interface Farm {
   id: string;
   name: string;
   code?: string;
+  farmType: FarmType;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -63,6 +70,7 @@ export interface FarmAllocation {
   farmId: string;
   farmNameSnapshot: string;
   allocatedQtyKg: number;
+  allocationTier: FarmType;
   harvestStatus: HarvestStatus;
   currentProgressPct: number;
   harvestStartedAt?: string;
@@ -79,6 +87,22 @@ export interface FarmAllocation {
   progressHistory: HarvestProgressRecord[];
 }
 
+export interface PurchaseOrder {
+  id: string;
+  orderId: string;
+  supplierName: string;
+  quantityKg: number;
+  notes?: string;
+  status: PurchaseOrderStatus;
+  createdBy: string;
+  createdAt: string;
+  dispatchedAt?: string;
+  dispatchedBy?: string;
+  receivedDone: boolean;
+  receivedAt?: string;
+  receivedBy?: string;
+}
+
 export interface Order {
   id: string;
   reference: string;
@@ -91,8 +115,18 @@ export interface Order {
   createdAt: string;
   allocatedAt?: string;
   harvestStartedAt?: string;
+  producerHarvestStartedAt?: string;
   completedAt?: string;
+  forwardedToProducerKg: number;
+  producerForwardedAt?: string;
+  producerForwardedBy?: string;
+  forwardedToPurchaseKg: number;
+  purchaseForwardedAt?: string;
+  purchaseForwardedBy?: string;
+  shortfallFlagged?: boolean;
+  shortfallNote?: string;
   allocations: FarmAllocation[];
+  purchases: PurchaseOrder[];
 }
 
 export type NotificationType =
@@ -103,7 +137,11 @@ export type NotificationType =
   | 'transport_prep_corrected'
   | 'harvest_ready'
   | 'pickup_done'
-  | 'order_completed';
+  | 'order_completed'
+  | 'forwarded_to_producer'
+  | 'forwarded_to_purchase'
+  | 'purchase_dispatched'
+  | 'sourcing_shortfall';
 
 export type NotificationSeverity = 'info' | 'warning' | 'urgent' | 'success';
 
