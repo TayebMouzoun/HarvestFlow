@@ -123,6 +123,12 @@ export const fr = {
     teamOrdersEmptyActive: 'Aucune commande active pour le moment.',
     teamOrdersEmptyCompleted: 'Aucune commande terminée pour le moment.',
     teamOrdersAwaitingFarms: 'En attente de répartition entre les fermes',
+    searchPlaceholder: 'Rechercher par CMD, produit, ferme ou fournisseur…',
+    detailsShow: 'Détails ({{count}})',
+    detailsHide: 'Masquer',
+    emptyFiltered: 'Aucune commande ne correspond à vos filtres.',
+    sourcesSummaryFarms: '{{count}} ferme(s)',
+    sourcesSummaryPurchases: '{{count}} achat(s)',
     transportNoPriority: 'Aucun enlèvement prêt (100%) ni alerte préparation pour le moment.',
     activeHarvestsTitle: 'Récoltes en cours',
     kpis: {

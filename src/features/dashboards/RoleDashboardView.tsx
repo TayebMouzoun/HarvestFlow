@@ -1,12 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   BellRing,
   CheckCircle2,
-  ClipboardList,
-  Eye,
-  History,
   PackageCheck,
   Plus,
   ShoppingCart,
@@ -17,15 +14,15 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
 import type { Order } from '../../types/domain';
-import { formatDateTime, formatKg } from '../../utils/format';
+import { formatKg } from '../../utils/format';
 import {
   FarmTypeBadge,
   OrderStatusBadge,
   PriorityBadge,
   ProgressBar,
-  SourcingBreakdownBar,
 } from '../../components/ui/Badges';
 import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
+import { OrdersOverviewBoard } from '../../components/shared/OrdersOverviewBoard';
 
 interface KpiCardProps {
   label: string;
@@ -50,283 +47,6 @@ function KpiCard({ label, value, tone = 'default' }: KpiCardProps) {
       </div>
       <div className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{value}</div>
     </div>
-  );
-}
-
-function computeOrderProgressPct(order: Order): number {
-  if (order.status === 'completed') return 100;
-  const purchases = order.purchases ?? [];
-  if (order.allocations.length === 0 && purchases.length === 0) return 0;
-  const allocWeighted = order.allocations.reduce(
-    (sum, a) => sum + a.currentProgressPct * a.allocatedQtyKg,
-    0,
-  );
-  const purchaseWeighted = purchases.reduce((sum, p) => {
-    const pct = p.status === 'received' ? 100 : p.status === 'dispatched_to_station' ? 75 : 25;
-    return sum + p.quantityKg * pct;
-  }, 0);
-  const denominator =
-    order.quantityKg > 0
-      ? order.quantityKg
-      : order.allocations.reduce((sum, a) => sum + a.allocatedQtyKg, 0) +
-        purchases.reduce((sum, p) => sum + p.quantityKg, 0);
-  if (denominator <= 0) {
-    return order.allocations.length > 0
-      ? Math.round(
-          order.allocations.reduce((sum, a) => sum + a.currentProgressPct, 0) /
-            order.allocations.length,
-        )
-      : 0;
-  }
-  return Math.min(100, Math.round((allocWeighted + purchaseWeighted) / denominator));
-}
-
-interface TeamOrdersOverviewProps {
-  orders: Order[];
-  transportPrepThresholdPct: number;
-  onInspectHistory: (order: Order) => void;
-  onOpenWorkspace?: () => void;
-}
-
-function TeamOrdersOverview({
-  orders,
-  transportPrepThresholdPct,
-  onInspectHistory,
-  onOpenWorkspace,
-}: TeamOrdersOverviewProps) {
-  const { t } = useTranslation();
-  const { language, getFarmName } = useHarvestFlow();
-  const [filter, setFilter] = useState<'active' | 'completed'>('active');
-
-  const { activeOrders, completedOrders } = useMemo(() => {
-    const sortByUrgentThenNewest = (a: Order, b: Order) => {
-      if (a.priority === 'urgent' && b.priority !== 'urgent') return -1;
-      if (a.priority !== 'urgent' && b.priority === 'urgent') return 1;
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-    };
-
-    return {
-      activeOrders: orders
-        .filter((o) => o.status !== 'completed')
-        .sort(sortByUrgentThenNewest),
-      completedOrders: orders
-        .filter((o) => o.status === 'completed')
-        .sort(
-          (a, b) =>
-            new Date(b.completedAt ?? b.createdAt).getTime() -
-            new Date(a.completedAt ?? a.createdAt).getTime(),
-        ),
-    };
-  }, [orders]);
-
-  const visibleOrders = filter === 'active' ? activeOrders : completedOrders;
-
-  return (
-    <section className="rounded-2xl border border-emerald-900/10 bg-white p-5 shadow-2xs">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="flex items-center gap-2 text-base font-semibold text-[#1a241e]">
-              <ClipboardList className="h-4 w-4 text-[#1b5e20]" />
-              {t('dashboard.teamOrdersTitle')}
-            </h2>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#1b5e20] ring-1 ring-emerald-700/15">
-              <Eye className="h-3 w-3" />
-              {t('dashboard.teamOrdersBadge')}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-[#5a6b60]">{t('dashboard.teamOrdersSubtitle')}</p>
-        </div>
-
-        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto">
-          <div className="inline-flex w-full rounded-xl border border-emerald-900/12 bg-[#f6f9f6] p-0.5 sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setFilter('active')}
-              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:flex-initial ${
-                filter === 'active'
-                  ? 'bg-[#1b5e20] text-white shadow-2xs'
-                  : 'text-[#435349] hover:text-[#1b5e20]'
-              }`}
-            >
-              {t('admin.viewerFilterActive')} ({activeOrders.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('completed')}
-              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:flex-initial ${
-                filter === 'completed'
-                  ? 'bg-[#1b5e20] text-white shadow-2xs'
-                  : 'text-[#435349] hover:text-[#1b5e20]'
-              }`}
-            >
-              {t('admin.viewerFilterCompleted')} ({completedOrders.length})
-            </button>
-          </div>
-
-          {onOpenWorkspace && (
-            <button
-              type="button"
-              onClick={onOpenWorkspace}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b5e20] hover:underline"
-            >
-              {t('dashboard.openWorkspace')}
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="mt-4 space-y-3">
-        {visibleOrders.length === 0 ? (
-          <p className="py-6 text-center text-sm text-[#5a6b60]">
-            {filter === 'active'
-              ? t('dashboard.teamOrdersEmptyActive')
-              : t('dashboard.teamOrdersEmptyCompleted')}
-          </p>
-        ) : (
-          visibleOrders.map((order) => {
-            const overallPct = computeOrderProgressPct(order);
-            return (
-              <article
-                key={order.id}
-                className={`rounded-xl border p-4 ${
-                  order.shortfallFlagged && order.status !== 'completed'
-                    ? 'border-red-300 bg-red-50/30 ring-1 ring-red-500/15'
-                    : order.priority === 'urgent' && order.status !== 'completed'
-                      ? 'border-red-200 bg-red-50/20'
-                      : 'border-emerald-900/10 bg-[#fafcfa]'
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
-                      <PriorityBadge priority={order.priority} />
-                      <OrderStatusBadge status={order.status} />
-                    </div>
-                    <p className="mt-1.5 text-sm font-semibold text-[#1a241e]">
-                      {order.product}{' '}
-                      <span className="font-normal text-[#5a6b60]">
-                        · {formatKg(order.quantityKg, language)}
-                      </span>
-                    </p>
-                    <p className="mt-0.5 text-xs text-[#5a6b60]">
-                      {formatDateTime(order.createdAt, language)}
-                      {order.notes ? ` · ${order.notes}` : ''}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {(order.allocations.length > 0 || (order.purchases?.length ?? 0) > 0) && (
-                      <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-[#1b5e20] ring-1 ring-emerald-900/10">
-                        {overallPct}%
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onInspectHistory(order)}
-                      className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-emerald-900/12 bg-white px-2.5 text-xs font-semibold text-[#435349] hover:bg-emerald-50"
-                    >
-                      <History className="h-3.5 w-3.5" />
-                      {t('common.viewHistory')}
-                    </button>
-                  </div>
-                </div>
-
-                {order.allocations.length === 0 &&
-                (order.purchases?.length ?? 0) === 0 &&
-                order.forwardedToProducerKg === 0 &&
-                order.forwardedToPurchaseKg === 0 ? (
-                  <p className="mt-2.5 text-xs italic text-[#5a6b60]">
-                    {t('dashboard.teamOrdersAwaitingFarms')}
-                  </p>
-                ) : (
-                  <div className="mt-3 space-y-2.5">
-                    <ProgressBar
-                      value={overallPct}
-                      highlight={
-                        overallPct >= transportPrepThresholdPct && overallPct < 100
-                          ? 'amber'
-                          : 'green'
-                      }
-                    />
-                    <SourcingBreakdownBar order={order} language={language} />
-                    <div className="flex flex-wrap gap-2">
-                      {order.allocations.map((alloc) => {
-                        const farmName = getFarmName(alloc.farmId, alloc.farmNameSnapshot);
-                        return (
-                          <span
-                            key={alloc.id}
-                            className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-emerald-900/10 bg-white px-2.5 py-1 text-xs text-[#1a241e]"
-                          >
-                            <FarmTypeBadge farmType={alloc.allocationTier} />
-                            <span className="font-semibold">{farmName}</span>
-                            <span className="text-[#5a6b60]">
-                              {formatKg(alloc.allocatedQtyKg, language)}
-                            </span>
-                            <span
-                              className={`font-bold ${
-                                alloc.currentProgressPct === 100
-                                  ? 'text-[#1b5e20]'
-                                  : alloc.currentProgressPct >= transportPrepThresholdPct
-                                    ? 'text-amber-700'
-                                    : 'text-[#435349]'
-                              }`}
-                            >
-                              {alloc.harvestStatus === 'pending'
-                                ? t('status.harvest.pending')
-                                : `${alloc.currentProgressPct}%`}
-                            </span>
-                            {alloc.pickupDone && (
-                              <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                {t('status.pickup.done')}
-                              </span>
-                            )}
-                            {alloc.receivedDone && (
-                              <span className="rounded-full bg-[#1b5e20] px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                                {t('status.warehouse.received')}
-                              </span>
-                            )}
-                          </span>
-                        );
-                      })}
-                      {(order.purchases ?? []).map((purchase) => (
-                        <span
-                          key={purchase.id}
-                          className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-blue-900/15 bg-blue-50/40 px-2.5 py-1 text-xs text-[#1a241e]"
-                        >
-                          <ShoppingCart className="h-3 w-3 text-blue-700" />
-                          <span className="font-semibold">{purchase.supplierName}</span>
-                          <span className="text-[#5a6b60]">
-                            {formatKg(purchase.quantityKg, language)}
-                          </span>
-                          <span
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                              purchase.status === 'received'
-                                ? 'bg-[#1b5e20] text-white'
-                                : purchase.status === 'dispatched_to_station'
-                                  ? 'bg-blue-100 text-blue-900'
-                                  : 'bg-gray-100 text-gray-700'
-                            }`}
-                          >
-                            {purchase.status === 'received'
-                              ? t('purchase.statusReceived')
-                              : purchase.status === 'dispatched_to_station'
-                                ? t('purchase.statusDispatched')
-                                : t('purchase.statusSourcing')}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </article>
-            );
-          })
-        )}
-      </div>
-    </section>
   );
 }
 
@@ -387,7 +107,7 @@ export function RoleDashboardView() {
           <KpiCard label={t('dashboard.kpis.completed')} value={completedOrders.length} />
         </div>
 
-        <TeamOrdersOverview
+        <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
           onInspectHistory={setHistoryOrder}
@@ -505,7 +225,8 @@ export function RoleDashboardView() {
                       <OrderStatusBadge status={order.status} />
                     </div>
                     <p className="mt-1 text-sm text-[#1a241e]">
-                      {order.product} · {formatKg(order.quantityKg, language)}
+                      <strong className="font-bold text-[#111c15]">{order.product}</strong> ·{' '}
+                      {formatKg(order.quantityKg, language)}
                     </p>
                   </div>
                   <button
@@ -576,7 +297,7 @@ export function RoleDashboardView() {
           </section>
         )}
 
-        <TeamOrdersOverview
+        <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
           onInspectHistory={setHistoryOrder}
@@ -684,7 +405,8 @@ export function RoleDashboardView() {
                       <OrderStatusBadge status={order.status} />
                     </div>
                     <p className="mt-1 text-sm text-[#1a241e]">
-                      {order.product} · {t('producer.budgetLabel')}:{' '}
+                      <strong className="font-bold text-[#111c15]">{order.product}</strong> ·{' '}
+                      {t('producer.budgetLabel')}:{' '}
                       <span className="font-semibold text-amber-800">
                         {formatKg(order.forwardedToProducerKg, language)}
                       </span>
@@ -758,7 +480,7 @@ export function RoleDashboardView() {
           </section>
         )}
 
-        <TeamOrdersOverview
+        <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
           onInspectHistory={setHistoryOrder}
@@ -870,7 +592,8 @@ export function RoleDashboardView() {
                         )}
                       </div>
                       <p className="mt-1 text-sm text-[#1a241e]">
-                        {order.product} · {t('purchase.forwardedBudget')}:{' '}
+                        <strong className="font-bold text-[#111c15]">{order.product}</strong> ·{' '}
+                        {t('purchase.forwardedBudget')}:{' '}
                         <span className="font-semibold">
                           {formatKg(order.forwardedToPurchaseKg, language)}
                         </span>{' '}
@@ -902,7 +625,7 @@ export function RoleDashboardView() {
           </section>
         )}
 
-        <TeamOrdersOverview
+        <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
           onInspectHistory={setHistoryOrder}
@@ -1013,7 +736,8 @@ export function RoleDashboardView() {
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[#5a6b60]">
-                    {order.product} · {formatKg(alloc.allocatedQtyKg, language)}
+                    <strong className="font-bold text-[#1a241e]">{order.product}</strong> ·{' '}
+                    {formatKg(alloc.allocatedQtyKg, language)}
                   </p>
                   <div className="mt-2.5">
                     <ProgressBar
@@ -1028,7 +752,7 @@ export function RoleDashboardView() {
         </section>
 
         {/* Full Team Orders Overview so Transport sees every order from creation */}
-        <TeamOrdersOverview
+        <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
           onInspectHistory={setHistoryOrder}
@@ -1148,7 +872,8 @@ export function RoleDashboardView() {
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-[#5a6b60]">
-                    {item.order.product} · {formatKg(item.qtyKg, language)}
+                    <strong className="font-bold text-[#1a241e]">{item.order.product}</strong> ·{' '}
+                    {formatKg(item.qtyKg, language)}
                   </p>
                 </div>
                 <button
@@ -1166,7 +891,7 @@ export function RoleDashboardView() {
       </section>
 
       {/* Full Team Orders Overview so Warehouse sees all created/upcoming orders */}
-      <TeamOrdersOverview
+      <OrdersOverviewBoard
         orders={state.orders}
         transportPrepThresholdPct={threshold}
         onInspectHistory={setHistoryOrder}

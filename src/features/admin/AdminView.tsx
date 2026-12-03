@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Check,
   ClipboardList,
-  History,
   KeyRound,
   Lock,
   PackageCheck,
@@ -23,11 +22,11 @@ import { useTranslation } from 'react-i18next';
 import type { DepartmentKey } from '../../auth/permissions';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
 import type { DemoUser, Farm, FarmType, Language, Order, UserRole } from '../../types/domain';
-import { formatKg } from '../../utils/format';
-import { FarmTypeBadge, OrderStatusBadge, PriorityBadge } from '../../components/ui/Badges';
+import { FarmTypeBadge } from '../../components/ui/Badges';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
+import { OrdersOverviewBoard } from '../../components/shared/OrdersOverviewBoard';
 import { CommercialView } from '../commercial/CommercialView';
 import { FarmCoordinatorView } from '../harvest/FarmCoordinatorView';
 import { ProducerManagerView } from '../harvest/ProducerManagerView';
@@ -65,7 +64,6 @@ export function AdminView({ mode }: { mode: AdminMode }) {
   const {
     state,
     currentUser,
-    language,
     adminDepartment,
     setAdminDepartment,
     adminMgmtTab: mgmtTab,
@@ -333,7 +331,7 @@ export function AdminView({ mode }: { mode: AdminMode }) {
             <p className="mt-0.5 text-xs text-[#5a6b60]">{t('dashboard.adminFullAccessNote')}</p>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {DEPARTMENTS.map(({ key, icon: Icon }) => (
               <button
                 key={key}
@@ -361,37 +359,13 @@ export function AdminView({ mode }: { mode: AdminMode }) {
           </div>
         </section>
 
-        {/* All Orders Overview */}
-        <section className="rounded-2xl border border-emerald-900/10 bg-white p-5">
-          <h2 className="text-base font-semibold text-[#1a241e]">{t('nav.orders')}</h2>
-          <div className="mt-3 divide-y divide-emerald-900/8">
-            {state.orders.map((order) => (
-              <div
-                key={order.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
-                    <PriorityBadge priority={order.priority} />
-                    <OrderStatusBadge status={order.status} />
-                  </div>
-                  <p className="mt-1 text-sm text-[#1a241e]">
-                    {order.product} · {formatKg(order.quantityKg, language)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setHistoryOrder(order)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-900/12 px-3 text-xs font-semibold text-[#435349] hover:bg-emerald-50"
-                >
-                  <History className="h-4 w-4" />
-                  {t('common.viewHistory')}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
+        {/* Organized, searchable All Orders Board */}
+        <OrdersOverviewBoard
+          orders={state.orders}
+          transportPrepThresholdPct={state.settings.transportPrepThresholdPct}
+          onInspectHistory={setHistoryOrder}
+          title={t('nav.orders')}
+        />
 
         <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
       </div>

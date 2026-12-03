@@ -125,6 +125,12 @@ export const es: TranslationDict = {
     teamOrdersEmptyActive: 'No hay pedidos activos por el momento.',
     teamOrdersEmptyCompleted: 'No hay pedidos completados por el momento.',
     teamOrdersAwaitingFarms: 'Pendiente de asignar fincas',
+    searchPlaceholder: 'Buscar por CMD, producto, finca o proveedor…',
+    detailsShow: 'Detalles ({{count}})',
+    detailsHide: 'Ocultar',
+    emptyFiltered: 'Ningún pedido coincide con tus filtros.',
+    sourcesSummaryFarms: '{{count}} finca(s)',
+    sourcesSummaryPurchases: '{{count}} compra(s)',
     transportNoPriority: 'No hay recogidas listas (100%) ni alertas de preparación por el momento.',
     activeHarvestsTitle: 'Cosechas en curso',
     kpis: {

@@ -81,32 +81,44 @@ export function ViewerView({ mode }: ViewerViewProps) {
       });
   }, [state.orders, filter, search, getFarmName]);
 
-  const renderOrderCard = (order: Order) => (
-    <article
-      key={order.id}
-      className={`rounded-2xl border bg-white p-5 shadow-2xs ${
-        order.shortfallFlagged && order.status !== 'completed'
-          ? 'border-red-300 ring-1 ring-red-500/20'
-          : order.priority === 'urgent' && order.status !== 'completed'
-            ? 'border-red-200 ring-1 ring-red-500/10'
-            : 'border-emerald-900/10'
-      }`}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
-            <PriorityBadge priority={order.priority} />
-            <OrderStatusBadge status={order.status} />
+  const renderOrderCard = (order: Order) => {
+    const isCompleted = order.status === 'completed';
+    return (
+      <article
+        key={order.id}
+        className={`rounded-2xl border p-5 shadow-2xs ${
+          isCompleted
+            ? 'border-emerald-900/8 border-l-4 border-l-emerald-500/45 bg-[#f4f7f4]/80 opacity-85'
+            : order.shortfallFlagged
+              ? 'border-red-300 border-l-4 border-l-red-500 bg-white ring-1 ring-red-500/20'
+              : order.priority === 'urgent'
+                ? 'border-red-200 border-l-4 border-l-red-500 bg-white ring-1 ring-red-500/10'
+                : 'border-emerald-900/10 border-l-4 border-l-[#1b5e20] bg-white'
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`text-sm font-bold ${isCompleted ? 'text-[#4f6256]' : 'text-[#1b5e20]'}`}
+              >
+                {order.reference}
+              </span>
+              {!isCompleted && <PriorityBadge priority={order.priority} />}
+              <OrderStatusBadge status={order.status} />
+            </div>
+            <h3
+              className={`mt-2 text-lg tracking-tight ${
+                isCompleted ? 'font-bold text-[#4a5d51]' : 'font-extrabold text-[#111c15]'
+              }`}
+            >
+              {order.product}{' '}
+              <span className="text-sm font-semibold text-[#5a6b60]">
+                - {formatKg(order.quantityKg, language)}
+              </span>
+            </h3>
+            {order.notes && <p className="mt-1 text-sm text-[#5a6b60]">{order.notes}</p>}
           </div>
-          <h3 className="mt-2 text-lg font-semibold text-[#1a241e]">
-            {order.product}{' '}
-            <span className="font-normal text-[#5a6b60]">
-              - {formatKg(order.quantityKg, language)}
-            </span>
-          </h3>
-          {order.notes && <p className="mt-1 text-sm text-[#5a6b60]">{order.notes}</p>}
-        </div>
 
         <button
           type="button"
@@ -234,17 +246,18 @@ export function ViewerView({ mode }: ViewerViewProps) {
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5a6b60]">
-        <span>{formatDateTime(order.createdAt, language)}</span>
-        {order.completedAt && (
-          <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {t('status.order.completed')} · {formatDateTime(order.completedAt, language)}
-          </span>
-        )}
-      </div>
-    </article>
-  );
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5a6b60]">
+          <span>{formatDateTime(order.createdAt, language)}</span>
+          {order.completedAt && (
+            <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {t('status.order.completed')} · {formatDateTime(order.completedAt, language)}
+            </span>
+          )}
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div className="space-y-6">
