@@ -201,9 +201,15 @@ export const fr = {
   },
   status: {
     order: {
-      pending_allocation: 'En attente de planification',
-      allocated: 'Planifiée (prête à démarrer)',
+      pending_allocation: 'À planifier',
+      allocated: 'Prêt récolte',
       in_progress: 'Récolte en cours',
+      awaiting_producer: 'Chez Producteurs',
+      awaiting_purchase: 'Chez Achats',
+      purchasing: 'Achat en cours',
+      pickup: 'À collecter',
+      station: 'Vers station',
+      shortfall: 'Incomplet',
       completed: 'Terminée',
     },
     harvest: {

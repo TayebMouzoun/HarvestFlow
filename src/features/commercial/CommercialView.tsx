@@ -377,7 +377,7 @@ export function CommercialView() {
                             {order.reference}
                           </span>
                           <PriorityBadge priority={order.priority} />
-                          <OrderStatusBadge status={order.status} />
+                          <OrderStatusBadge status={order.status} order={order} />
                         </div>
                         <h3 className="mt-2 text-lg font-semibold text-[#1a241e]">
                           {order.product}{' '}

@@ -200,7 +200,7 @@ export function PurchaseAgentView() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
               <PriorityBadge priority={order.priority} />
-              <OrderStatusBadge status={order.status} />
+              <OrderStatusBadge status={order.status} order={order} />
               {order.shortfallFlagged && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-bold text-white">
                   <AlertTriangle className="h-3.5 w-3.5" />

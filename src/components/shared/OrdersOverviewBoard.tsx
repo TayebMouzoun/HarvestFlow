@@ -346,7 +346,7 @@ export function OrdersOverviewBoard({
                           {t('status.order.completed')}
                         </span>
                       ) : (
-                        <OrderStatusBadge status={order.status} />
+                        <OrderStatusBadge status={order.status} order={order} />
                       )}
                       {isShortfall && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-800">

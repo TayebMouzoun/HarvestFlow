@@ -1,7 +1,67 @@
-import { AlertTriangle, CheckCircle2, Clock, ShoppingCart, Sprout, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  PackageCheck,
+  ShoppingCart,
+  Sprout,
+  Truck,
+  Users,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FarmType, Language, Order, OrderPriority, OrderStatus } from '../../types/domain';
 import { formatKg } from '../../utils/format';
+
+export type LiveOrderStage =
+  | OrderStatus
+  | 'awaiting_producer'
+  | 'awaiting_purchase'
+  | 'purchasing'
+  | 'pickup'
+  | 'station'
+  | 'shortfall';
+
+export function getOrderLiveStage(order: Order): LiveOrderStage {
+  if (order.status === 'completed') return 'completed';
+
+  const purchases = order.purchases ?? [];
+  const ownKg = order.allocations
+    .filter((a) => a.allocationTier === 'own')
+    .reduce((sum, a) => sum + a.allocatedQtyKg, 0);
+  const producerKg = order.allocations
+    .filter((a) => a.allocationTier === 'producer')
+    .reduce((sum, a) => sum + a.allocatedQtyKg, 0);
+  const purchaseKg = purchases.reduce((sum, p) => sum + p.quantityKg, 0);
+  const uncoveredKg = Math.max(0, order.quantityKg - (ownKg + producerKg + purchaseKg));
+
+  const hasInProgressHarvest = order.allocations.some((a) => a.harvestStatus === 'in_progress');
+  const hasReadyForPickup = order.allocations.some(
+    (a) => a.harvestStatus === 'completed' && !a.pickupDone,
+  );
+  const hasWaitingReception =
+    order.allocations.some((a) => a.pickupDone && !a.receivedDone) ||
+    purchases.some((p) => p.status === 'dispatched_to_station' && !p.receivedDone);
+  const hasPendingStartFarm = order.allocations.some((a) => a.harvestStatus === 'pending');
+  const hasSourcingPurchase = purchases.some((p) => p.status === 'sourcing');
+  const awaitingPurchaseCover =
+    !order.shortfallFlagged &&
+    order.forwardedToPurchaseKg > 0 &&
+    purchaseKg < order.forwardedToPurchaseKg;
+  const awaitingProducerSplit =
+    order.forwardedToProducerKg > 0 &&
+    !order.allocations.some((a) => a.allocationTier === 'producer') &&
+    order.forwardedToPurchaseKg === 0;
+
+  if (hasInProgressHarvest) return 'in_progress';
+  if (hasReadyForPickup) return 'pickup';
+  if (hasWaitingReception) return 'station';
+  if (hasPendingStartFarm) return 'allocated';
+  if (hasSourcingPurchase) return 'purchasing';
+  if (awaitingPurchaseCover) return 'awaiting_purchase';
+  if (awaitingProducerSplit) return 'awaiting_producer';
+  if (order.shortfallFlagged && uncoveredKg > 0) return 'shortfall';
+  return order.status;
+}
 
 export function PriorityBadge({ priority }: { priority: OrderPriority }) {
   const { t } = useTranslation();
@@ -20,29 +80,42 @@ export function PriorityBadge({ priority }: { priority: OrderPriority }) {
   );
 }
 
-export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+export function OrderStatusBadge({ status, order }: { status: OrderStatus; order?: Order }) {
   const { t } = useTranslation();
+  const stage: LiveOrderStage = order ? getOrderLiveStage(order) : status;
 
-  const styles: Record<OrderStatus, string> = {
+  const styles: Record<LiveOrderStage, string> = {
     pending_allocation: 'bg-amber-50 text-amber-800 ring-amber-600/20',
     allocated: 'bg-sky-50 text-sky-800 ring-sky-600/20',
     in_progress: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
+    awaiting_producer: 'bg-indigo-50 text-indigo-800 ring-indigo-600/20',
+    awaiting_purchase: 'bg-amber-50 text-amber-900 ring-amber-600/25',
+    purchasing: 'bg-amber-50 text-amber-900 ring-amber-600/25',
+    pickup: 'bg-orange-50 text-orange-800 ring-orange-600/20',
+    station: 'bg-sky-50 text-sky-900 ring-sky-600/25',
+    shortfall: 'bg-red-50 text-red-800 ring-red-600/25',
     completed: 'bg-emerald-700 text-white ring-emerald-800/20',
   };
 
-  const icons: Record<OrderStatus, React.ReactNode> = {
+  const icons: Record<LiveOrderStage, React.ReactNode> = {
     pending_allocation: <Clock className="h-3.5 w-3.5" aria-hidden="true" />,
     allocated: <Clock className="h-3.5 w-3.5" aria-hidden="true" />,
     in_progress: <Sprout className="h-3.5 w-3.5" aria-hidden="true" />,
+    awaiting_producer: <Users className="h-3.5 w-3.5" aria-hidden="true" />,
+    awaiting_purchase: <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />,
+    purchasing: <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />,
+    pickup: <Truck className="h-3.5 w-3.5" aria-hidden="true" />,
+    station: <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />,
+    shortfall: <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />,
     completed: <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />,
   };
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${styles[status]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ring-1 ${styles[stage]}`}
     >
-      {icons[status]}
-      {t(`status.order.${status}`)}
+      {icons[stage]}
+      {t(`status.order.${stage}`)}
     </span>
   );
 }

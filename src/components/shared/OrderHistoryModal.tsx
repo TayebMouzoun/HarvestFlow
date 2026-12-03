@@ -33,7 +33,7 @@ export function OrderHistoryModal({ order, onClose }: OrderHistoryModalProps) {
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
             <PriorityBadge priority={order.priority} />
-            <OrderStatusBadge status={order.status} />
+            <OrderStatusBadge status={order.status} order={order} />
           </div>
 
           {order.notes && (

@@ -284,7 +284,7 @@ export function HistoryPage() {
                           - {formatKg(order.quantityKg, language)}
                         </span>
                         <PriorityBadge priority={order.priority} />
-                        <OrderStatusBadge status={order.status} />
+                        <OrderStatusBadge status={order.status} order={order} />
                       </div>
                     ) : (
                       <span className="text-sm font-semibold text-[#1a241e]">

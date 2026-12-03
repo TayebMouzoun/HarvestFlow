@@ -222,7 +222,7 @@ export function RoleDashboardView() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
                       <PriorityBadge priority={order.priority} />
-                      <OrderStatusBadge status={order.status} />
+                      <OrderStatusBadge status={order.status} order={order} />
                     </div>
                     <p className="mt-1 text-sm text-[#1a241e]">
                       <strong className="font-bold text-[#111c15]">{order.product}</strong> ·{' '}
@@ -402,7 +402,7 @@ export function RoleDashboardView() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
                       <PriorityBadge priority={order.priority} />
-                      <OrderStatusBadge status={order.status} />
+                      <OrderStatusBadge status={order.status} order={order} />
                     </div>
                     <p className="mt-1 text-sm text-[#1a241e]">
                       <strong className="font-bold text-[#111c15]">{order.product}</strong> ·{' '}

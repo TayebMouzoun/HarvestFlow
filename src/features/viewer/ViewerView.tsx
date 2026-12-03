@@ -105,7 +105,7 @@ export function ViewerView({ mode }: ViewerViewProps) {
                 {order.reference}
               </span>
               {!isCompleted && <PriorityBadge priority={order.priority} />}
-              <OrderStatusBadge status={order.status} />
+              <OrderStatusBadge status={order.status} order={order} />
             </div>
             <h3
               className={`mt-2 text-lg tracking-tight ${

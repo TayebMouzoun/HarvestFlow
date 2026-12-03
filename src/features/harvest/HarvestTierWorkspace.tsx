@@ -277,7 +277,7 @@ export function HarvestTierWorkspace({ tier }: { tier: FarmType }) {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
                         <PriorityBadge priority={order.priority} />
-                        <OrderStatusBadge status={order.status} />
+                        <OrderStatusBadge status={order.status} order={order} />
                       </div>
                       <h3 className="mt-2 text-lg font-semibold text-[#1a241e]">
                         {order.product}{' '}
@@ -404,7 +404,7 @@ export function HarvestTierWorkspace({ tier }: { tier: FarmType }) {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
                         <PriorityBadge priority={order.priority} />
-                        <OrderStatusBadge status={order.status} />
+                        <OrderStatusBadge status={order.status} order={order} />
                       </div>
                       <h3 className="mt-2 text-lg font-semibold text-[#1a241e]">
                         {order.product}{' '}

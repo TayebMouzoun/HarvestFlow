@@ -203,9 +203,15 @@ export const es: TranslationDict = {
   },
   status: {
     order: {
-      pending_allocation: 'Pendiente de asignar',
-      allocated: 'Asignado (listo para iniciar)',
-      in_progress: 'Cosecha en curso',
+      pending_allocation: 'Por asignar',
+      allocated: 'Listo cosecha',
+      in_progress: 'En cosecha',
+      awaiting_producer: 'En Productores',
+      awaiting_purchase: 'En Compras',
+      purchasing: 'En compra',
+      pickup: 'En recogida',
+      station: 'En estación',
+      shortfall: 'Incompleto',
       completed: 'Completado',
     },
     harvest: {
