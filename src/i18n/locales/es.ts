@@ -118,7 +118,7 @@ export const es: TranslationDict = {
     adminDeptBanner: 'Vista Administrador - Departamento: {{dept}}',
     adminSwitchDept: 'Cambiar de departamento:',
     adminFullAccessNote: 'Solo el Administrador puede consultar y operar todos los departamentos.',
-    teamOrdersTitle: 'Todos los pedidos',
+    teamOrdersTitle: 'Pedidos',
     teamOrdersSubtitle:
       'Consulta en solo lectura todos los pedidos creados, su reparto por finca y el avance en tiempo real.',
     teamOrdersBadge: 'Vista equipo',
@@ -192,6 +192,7 @@ export const es: TranslationDict = {
     required: 'Obligatorio',
     filterAll: 'Todos',
     filterUrgent: 'Urgentes',
+    datesButton: 'Fechas',
     dateAll: 'Todas las fechas',
     dateToday: 'Hoy',
     dateWeek: 'Últimos 7 días',

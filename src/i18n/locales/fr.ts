@@ -116,7 +116,7 @@ export const fr = {
     adminDeptBanner: 'Vue Administrateur - Département : {{dept}}',
     adminSwitchDept: 'Basculer vers un département :',
     adminFullAccessNote: 'Seul l’Administrateur peut consulter et opérer tous les départements.',
-    teamOrdersTitle: 'Toutes les commandes',
+    teamOrdersTitle: 'Suivi commandes',
     teamOrdersSubtitle:
       'Suivez en lecture seule toutes les commandes créées, leur répartition par ferme et leur avancement en temps réel.',
     teamOrdersBadge: 'Vue équipe',
@@ -190,6 +190,7 @@ export const fr = {
     required: 'Requis',
     filterAll: 'Tous',
     filterUrgent: 'Urgents',
+    datesButton: 'Dates',
     dateAll: 'Toutes les dates',
     dateToday: 'Aujourd’hui',
     dateWeek: '7 derniers jours',

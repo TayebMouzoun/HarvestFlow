@@ -37,7 +37,7 @@ export function ViewerView({ mode }: ViewerViewProps) {
   const { t } = useTranslation();
   const { state, currentUser, language, setActiveTab, getFarmName } = useHarvestFlow();
 
-  const [filter, setFilter] = useState<'all' | 'urgent' | 'active' | 'completed'>('all');
+  const [filter, setFilter] = useState<'active' | 'urgent' | 'completed' | 'all'>('active');
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>('all');
   const [search, setSearch] = useState('');
   const [historyOrder, setHistoryOrder] = useState<Order | null>(null);
@@ -79,7 +79,7 @@ export function ViewerView({ mode }: ViewerViewProps) {
         if (a.priority !== 'urgent' && b.priority === 'urgent') return 1;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
-  }, [state.orders, filter, search, getFarmName]);
+  }, [state.orders, filter, dateFilter, search, getFarmName]);
 
   const renderOrderCard = (order: Order) => {
     const isCompleted = order.status === 'completed';
@@ -376,10 +376,10 @@ export function ViewerView({ mode }: ViewerViewProps) {
               <div className="inline-flex flex-wrap rounded-xl border border-emerald-900/12 bg-white p-1 shadow-2xs">
                 {(
                   [
-                    { id: 'all', label: t('common.filterAll') },
-                    { id: 'urgent', label: t('common.filterUrgent') },
                     { id: 'active', label: t('admin.viewerFilterActive') },
+                    { id: 'urgent', label: t('common.filterUrgent') },
                     { id: 'completed', label: t('admin.viewerFilterCompleted') },
+                    { id: 'all', label: t('common.filterAll') },
                   ] as const
                 ).map((item) => (
                   <button
@@ -402,12 +402,12 @@ export function ViewerView({ mode }: ViewerViewProps) {
           {filteredOrders.length === 0 ? (
             <div className="rounded-2xl border border-emerald-900/8 bg-white p-10 text-center text-sm text-[#5a6b60]">
               <p>{t('common.noData')}</p>
-              {(search.trim() || filter !== 'all' || dateFilter !== 'all') && (
+              {(search.trim() || filter !== 'active' || dateFilter !== 'all') && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearch('');
-                    setFilter('all');
+                    setFilter('active');
                     setDateFilter('all');
                   }}
                   className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-4 py-2 text-xs font-semibold text-[#1b5e20] transition hover:bg-emerald-100 active:scale-95"

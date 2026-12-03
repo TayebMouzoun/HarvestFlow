@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardList,
-  Eye,
   History,
   Search,
   ShoppingCart,
@@ -79,6 +79,7 @@ export function OrdersOverviewBoard({
     'active',
   );
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>('all');
+  const [showDateFilter, setShowDateFilter] = useState(false);
   const [search, setSearch] = useState('');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
@@ -148,26 +149,17 @@ export function OrdersOverviewBoard({
   return (
     <section className="rounded-2xl border border-emerald-900/10 bg-white p-4 shadow-2xs sm:p-5">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="flex items-center gap-2 text-base font-bold text-[#1a241e]">
-              <ClipboardList className="h-4.5 w-4.5 text-[#1b5e20]" />
-              {title ?? t('dashboard.teamOrdersTitle')}
-            </h2>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#1b5e20] ring-1 ring-emerald-700/15">
-              <Eye className="h-3 w-3" />
-              {t('dashboard.teamOrdersBadge')}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-[#5a6b60]">{t('dashboard.teamOrdersSubtitle')}</p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-base font-bold text-[#1a241e]">
+          <ClipboardList className="h-4.5 w-4.5 text-[#1b5e20]" />
+          {title ?? t('dashboard.teamOrdersTitle')}
+        </h2>
 
         {onOpenWorkspace && (
           <button
             type="button"
             onClick={onOpenWorkspace}
-            className="inline-flex shrink-0 items-center gap-1 self-start rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-[#1b5e20] transition hover:bg-emerald-100 sm:self-center"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-[#1b5e20] transition hover:bg-emerald-100"
           >
             {t('dashboard.openWorkspace')}
             <ArrowRight className="h-3.5 w-3.5" />
@@ -175,11 +167,10 @@ export function OrdersOverviewBoard({
         )}
       </div>
 
-      {/* Organized Search + Filter Toolbar */}
-      <div className="mt-4 space-y-2.5 rounded-xl border border-emerald-900/8 bg-[#f7faf7] p-3">
-        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-          {/* Quick Search (CMD, Product, Farm, Supplier) */}
-          <div className="relative flex-1 lg:max-w-md">
+      {/* Compact Search + Status Filter Toolbar (En cours by default) */}
+      <div className="mt-3.5 space-y-2">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6b60]" />
             <input
               type="search"
@@ -187,7 +178,7 @@ export function OrdersOverviewBoard({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('dashboard.searchPlaceholder')}
               aria-label={t('dashboard.searchPlaceholder')}
-              className="w-full rounded-xl border border-emerald-900/12 bg-white py-2 pl-9 pr-8 text-sm text-[#1a241e] outline-none transition focus:border-[#1b5e20]"
+              className="w-full rounded-xl border border-emerald-900/12 bg-[#fafcfa] py-2 pl-9 pr-8 text-sm text-[#1a241e] outline-none transition focus:border-[#1b5e20] focus:bg-white"
             />
             {search && (
               <button
@@ -201,15 +192,40 @@ export function OrdersOverviewBoard({
             )}
           </div>
 
-          {/* Date of creation filter */}
-          <div className="inline-flex flex-wrap rounded-xl border border-emerald-900/12 bg-white p-0.5 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setShowDateFilter((prev) => !prev)}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              showDateFilter || dateFilter !== 'all'
+                ? 'border-[#1b5e20]/30 bg-emerald-50 text-[#1b5e20]'
+                : 'border-emerald-900/12 bg-white text-[#435349] hover:bg-emerald-50/60'
+            }`}
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            <span>
+              {dateFilter === 'all'
+                ? t('common.datesButton')
+                : dateFilter === 'today'
+                  ? t('common.dateToday')
+                  : dateFilter === 'week'
+                    ? t('common.dateWeek')
+                    : t('common.dateMonth')}
+            </span>
+          </button>
+        </div>
+
+        {(showDateFilter || dateFilter !== 'all') && (
+          <div className="inline-flex flex-wrap rounded-xl border border-emerald-900/12 bg-[#f7faf7] p-0.5">
             {(['all', 'today', 'week', 'month'] as const).map((key) => {
               const active = dateFilter === key;
               return (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setDateFilter(key)}
+                  onClick={() => {
+                    setDateFilter(key);
+                    if (key === 'all') setShowDateFilter(false);
+                  }}
                   className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition sm:px-3 sm:text-xs ${
                     active
                       ? 'bg-[#1b5e20] text-white shadow-2xs'
@@ -224,7 +240,7 @@ export function OrdersOverviewBoard({
               );
             })}
           </div>
-        </div>
+        )}
 
         {/* Status Filter Pills */}
         <div className="flex flex-wrap items-center gap-1.5">
@@ -446,16 +462,12 @@ export function OrdersOverviewBoard({
                   </div>
                 </div>
 
-                {/* Compact Progress & Sourcing Strip (Clean, low clutter) */}
-                {order.allocations.length === 0 &&
-                purchases.length === 0 &&
-                order.forwardedToProducerKg === 0 &&
-                order.forwardedToPurchaseKg === 0 ? (
-                  <p className="mt-2.5 text-xs italic text-[#5a6b60]">
-                    {t('dashboard.teamOrdersAwaitingFarms')}
-                  </p>
-                ) : (
-                  <div className="mt-3 space-y-2">
+                {/* Single Clean Progress Bar (Breakdown revealed inside Details) */}
+                {(order.allocations.length > 0 ||
+                  purchases.length > 0 ||
+                  order.forwardedToProducerKg > 0 ||
+                  order.forwardedToPurchaseKg > 0) && (
+                  <div className="mt-2.5">
                     <ProgressBar
                       value={overallPct}
                       highlight={
@@ -464,17 +476,19 @@ export function OrdersOverviewBoard({
                           : 'green'
                       }
                     />
-                    <SourcingBreakdownBar
-                      order={order}
-                      language={language}
-                      compact={!isExpanded}
-                    />
                   </div>
                 )}
 
-                {/* Expanded Per-Farm & Supplier Chips */}
+                {isShortfall && order.shortfallNote && !isExpanded && (
+                  <p className="mt-2 truncate rounded-lg bg-red-50 px-2.5 py-1 text-xs font-medium text-red-800">
+                    {order.shortfallNote}
+                  </p>
+                )}
+
+                {/* Expanded Per-Farm & Supplier Breakdown + Chips */}
                 {isExpanded && (
                   <div className="mt-3 space-y-2.5 border-t border-emerald-900/8 pt-3">
+                    <SourcingBreakdownBar order={order} language={language} />
                     {order.notes && <p className="text-xs text-[#435349]">{order.notes}</p>}
                     {(order.allocations.length > 0 || purchases.length > 0) && (
                       <div className="flex flex-wrap gap-2">

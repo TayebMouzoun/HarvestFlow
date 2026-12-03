@@ -23,7 +23,7 @@ export function CommercialView() {
   const { state, language, createOrder, getFarmName } = useHarvestFlow();
 
   const [tab, setTab] = useState<'list' | 'create'>('list');
-  const [filter, setFilter] = useState<'all' | 'urgent'>('all');
+  const [filter, setFilter] = useState<'active' | 'urgent' | 'completed' | 'all'>('active');
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>('all');
   const [search, setSearch] = useState('');
   const [historyOrder, setHistoryOrder] = useState<Order | null>(null);
@@ -39,7 +39,12 @@ export function CommercialView() {
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     return [...state.orders]
-      .filter((o) => (filter === 'urgent' ? o.priority === 'urgent' : true))
+      .filter((o) => {
+        if (filter === 'active') return o.status !== 'completed';
+        if (filter === 'urgent') return o.priority === 'urgent' && o.status !== 'completed';
+        if (filter === 'completed') return o.status === 'completed';
+        return true;
+      })
       .filter((o) => isWithinDateRange(o.createdAt, dateFilter))
       .filter((o) =>
         q ? o.reference.toLowerCase().includes(q) || o.product.toLowerCase().includes(q) : true,
@@ -317,20 +322,27 @@ export function CommercialView() {
                 })}
               </div>
 
-              {/* Priority filter */}
-              <div className="inline-flex rounded-xl border border-emerald-900/12 bg-white p-1 shadow-2xs">
-                {(['all', 'urgent'] as const).map((key) => (
+              {/* Status filter */}
+              <div className="inline-flex flex-wrap rounded-xl border border-emerald-900/12 bg-white p-1 shadow-2xs">
+                {(
+                  [
+                    { id: 'active', label: t('admin.viewerFilterActive') },
+                    { id: 'urgent', label: t('common.filterUrgent') },
+                    { id: 'completed', label: t('admin.viewerFilterCompleted') },
+                    { id: 'all', label: t('common.filterAll') },
+                  ] as const
+                ).map((item) => (
                   <button
-                    key={key}
+                    key={item.id}
                     type="button"
-                    onClick={() => setFilter(key)}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                      filter === key
+                    onClick={() => setFilter(item.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      filter === item.id
                         ? 'bg-[#1b5e20] text-white'
                         : 'text-[#5a6b60] hover:text-[#1a241e]'
                     }`}
                   >
-                    {key === 'all' ? t('common.filterAll') : t('common.filterUrgent')}
+                    {item.label}
                   </button>
                 ))}
               </div>
@@ -340,12 +352,12 @@ export function CommercialView() {
           {filteredOrders.length === 0 ? (
             <div className="rounded-2xl border border-emerald-900/8 bg-white p-10 text-center text-sm text-[#5a6b60]">
               <p>{t('commercial.emptyOrders')}</p>
-              {(search.trim() || filter !== 'all' || dateFilter !== 'all') && (
+              {(search.trim() || filter !== 'active' || dateFilter !== 'all') && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearch('');
-                    setFilter('all');
+                    setFilter('active');
                     setDateFilter('all');
                   }}
                   className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-4 py-2 text-xs font-semibold text-[#1b5e20] transition hover:bg-emerald-100 active:scale-95"
@@ -359,29 +371,40 @@ export function CommercialView() {
             <div className="grid gap-4">
               {filteredOrders.map((order) => {
                 const overallPct = getOrderOverallPct(order);
+                const isCompleted = order.status === 'completed';
                 return (
                   <article
                     key={order.id}
-                    className={`rounded-2xl border bg-white p-5 shadow-2xs transition ${
-                      order.shortfallFlagged && order.status !== 'completed'
-                        ? 'border-red-300 ring-1 ring-red-500/20'
-                        : order.priority === 'urgent' && order.status !== 'completed'
-                          ? 'border-red-200 ring-1 ring-red-500/10'
-                          : 'border-emerald-900/10'
+                    className={`rounded-2xl border p-5 shadow-2xs transition ${
+                      isCompleted
+                        ? 'border-emerald-900/8 border-l-4 border-l-emerald-500/45 bg-[#f4f7f4]/80 opacity-85'
+                        : order.shortfallFlagged
+                          ? 'border-red-300 border-l-4 border-l-red-500 bg-white ring-1 ring-red-500/20'
+                          : order.priority === 'urgent'
+                            ? 'border-red-200 border-l-4 border-l-red-500 bg-white ring-1 ring-red-500/10'
+                            : 'border-emerald-900/10 border-l-4 border-l-[#1b5e20] bg-white'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-bold tracking-wide text-[#1b5e20]">
+                          <span
+                            className={`text-sm font-bold tracking-wide ${
+                              isCompleted ? 'text-[#4f6256]' : 'text-[#1b5e20]'
+                            }`}
+                          >
                             {order.reference}
                           </span>
-                          <PriorityBadge priority={order.priority} />
+                          {!isCompleted && <PriorityBadge priority={order.priority} />}
                           <OrderStatusBadge status={order.status} order={order} />
                         </div>
-                        <h3 className="mt-2 text-lg font-semibold text-[#1a241e]">
+                        <h3
+                          className={`mt-2 text-lg tracking-tight ${
+                            isCompleted ? 'font-bold text-[#4a5d51]' : 'font-extrabold text-[#111c15]'
+                          }`}
+                        >
                           {order.product}{' '}
-                          <span className="font-normal text-[#5a6b60]">
+                          <span className="text-sm font-semibold text-[#5a6b60]">
                             - {formatKg(order.quantityKg, language)}
                           </span>
                         </h3>
