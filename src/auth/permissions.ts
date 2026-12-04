@@ -1,4 +1,4 @@
-import type { UserRole } from '../types/domain';
+import type { AppNotification, UserRole } from '../types/domain';
 
 export type Permission =
   | 'order.create'
@@ -80,6 +80,22 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
 
 export function canPerform(role: UserRole, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+/**
+ * Agents receive notifications targeted at their role except notifications
+ * triggered by their own actions. Admin visibility stays unchanged.
+ */
+export function isNotificationVisibleToUser(
+  notification: AppNotification,
+  role: UserRole,
+  userId: string,
+): boolean {
+  if (role === 'admin') return true;
+  if (role === 'viewer') return false;
+  if (notification.targetRole !== role) return false;
+  if (notification.actorId && notification.actorId === userId) return false;
+  return true;
 }
 
 export interface RoleNavItem {

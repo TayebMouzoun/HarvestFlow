@@ -158,6 +158,7 @@ export type NotificationSeverity = 'info' | 'warning' | 'urgent' | 'success';
 export interface AppNotification {
   id: string;
   targetRole: UserRole;
+  actorId?: string;
   type: NotificationType;
   severity: NotificationSeverity;
   titleKey: string;

@@ -22,6 +22,7 @@ interface NotificationRecord {
   message_key: string;
   params: Record<string, string | number> | null;
   order_id: string | null;
+  actor_id?: string | null;
 }
 
 const TEMPLATES: Record<'fr' | 'es', Record<string, string>> = {
@@ -177,7 +178,7 @@ Deno.serve(async (req) => {
 
     const { data: recipients, error: recipientsError } = await adminClient
       .from('profiles')
-      .select('id, preferred_language')
+      .select('id, role, preferred_language')
       .or(roleFilter)
       .eq('is_active', true);
 
@@ -192,13 +193,18 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (!recipients || recipients.length === 0) {
+    // Do not push an agent's own operation back to them; keep Admin visibility unchanged.
+    const eligibleRecipients = (recipients ?? []).filter(
+      (r) => r.role === 'admin' || !record.actor_id || r.id !== record.actor_id,
+    );
+
+    if (eligibleRecipients.length === 0) {
       return new Response(JSON.stringify({ sent: 0 }), { status: 200 });
     }
 
-    const userIds = recipients.map((r) => r.id);
+    const userIds = eligibleRecipients.map((r) => r.id);
     const langByUser = new Map<string, 'fr' | 'es'>(
-      recipients.map((r) => [r.id, r.preferred_language === 'es' ? 'es' : 'fr']),
+      eligibleRecipients.map((r) => [r.id, r.preferred_language === 'es' ? 'es' : 'fr']),
     );
 
     const { data: subscriptions, error: subsError } = await adminClient

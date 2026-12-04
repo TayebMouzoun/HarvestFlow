@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { isNotificationVisibleToUser } from '../../auth/permissions';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
 import type { Order } from '../../types/domain';
 import { formatKg } from '../../utils/format';
@@ -70,7 +71,7 @@ export function RoleDashboardView() {
   };
 
   const unreadCount = state.notifications.filter(
-    (n) => n.targetRole === currentRole && !n.isRead,
+    (n) => !n.isRead && isNotificationVisibleToUser(n, currentRole, currentUser.id),
   ).length;
 
   const threshold = state.settings.transportPrepThresholdPct;

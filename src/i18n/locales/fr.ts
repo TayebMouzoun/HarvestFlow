@@ -645,6 +645,27 @@ export const fr = {
     addedToast: 'Note ajoutée.',
     readOnlyNotice: 'Lecture seule : vous pouvez consulter les notes sans en ajouter.',
   },
+  whatsNew: {
+    title: 'Nouveautés V2.0',
+    date: '04 déc. 2026',
+    subtitle: 'Quelques améliorations pour simplifier votre travail au quotidien.',
+    cascadeTitle: 'Nouveaux rôles : Producteurs & Achats',
+    cascadeWhy:
+      'Pour éviter tout blocage lorsqu’une commande dépasse la capacité de nos propres fermes :',
+    cascadeStep1:
+      'Fermes propres affectent leur récolte et transfèrent le reste aux Producteurs.',
+    cascadeStep2:
+      'Producteurs couvrent leur part et transfèrent le solde aux Achats.',
+    cascadeStep3:
+      'Achats commandent chez un ou plusieurs fournisseurs (livraison directe Station), ou signalent un manque.',
+    dashboardTitle: 'Tableau de bord plus clair',
+    dashboardDesc: 'Commandes « En cours » affichées par défaut et cartes épurées.',
+    stagesTitle: 'Statuts en direct plus précis',
+    stagesDesc: 'Suivez chaque étape réelle : À planifier, À collecter, Vers station, etc.',
+    notesTitle: 'Notes d’équipe par commande',
+    notesDesc: 'Cliquez sur l’icône Notes à côté d’Historique pour échanger sur une commande.',
+    confirmButton: 'Compris',
+  },
 };
 
 export type TranslationDict = typeof fr;

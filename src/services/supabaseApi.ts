@@ -144,6 +144,7 @@ interface ProgressEventRow {
 interface NotificationRow {
   id: string;
   target_role: UserRole;
+  actor_id?: string | null;
   type: AppNotification['type'];
   severity: AppNotification['severity'];
   title_key: string;
@@ -412,6 +413,7 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
   const notifications: AppNotification[] = ((notifsRes.data ?? []) as NotificationRow[]).map((n) => ({
     id: n.id,
     targetRole: n.target_role,
+    actorId: n.actor_id ?? undefined,
     type: n.type,
     severity: n.severity,
     titleKey: n.title_key,

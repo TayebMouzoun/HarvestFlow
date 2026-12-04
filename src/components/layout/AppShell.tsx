@@ -17,13 +17,14 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { getRoleNavItems, type NavTabId } from '../../auth/permissions';
+import { getRoleNavItems, isNotificationVisibleToUser, type NavTabId } from '../../auth/permissions';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
 import type { UserRole } from '../../types/domain';
 import { NotificationsDrawer } from '../shared/NotificationsDrawer';
 import { HarvestReminderPopup } from '../shared/HarvestReminderPopup';
 import { ProfileModal } from '../shared/ProfileModal';
 import { ToastRegion } from '../shared/ToastRegion';
+import { WhatsNewModal } from '../shared/WhatsNewModal';
 import { ConfirmModal } from '../ui/ConfirmModal';
 
 const DEMO_ROLES: UserRole[] = [
@@ -87,10 +88,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const unreadByRole = (role: UserRole) =>
     state.notifications.filter((n) => n.targetRole === role && !n.isRead).length;
 
-  const currentUnread =
-    currentRole === 'admin'
-      ? state.notifications.filter((n) => !n.isRead).length
-      : unreadByRole(currentRole);
+  const currentUnread = state.notifications.filter(
+    (n) => !n.isRead && isNotificationVisibleToUser(n, currentRole, currentUser.id),
+  ).length;
 
   return (
     <div className="min-h-dvh bg-[#f6f9f6] pb-24 lg:pb-10">
@@ -373,6 +373,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <NotificationsDrawer open={notifDrawerOpen} onClose={() => setNotifDrawerOpen(false)} />
       <HarvestReminderPopup />
+      <WhatsNewModal />
       <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
 
       <ConfirmModal

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 interface ModalDialogProps {
   open: boolean;
   onClose: () => void;
-  title: string;
+  title: React.ReactNode;
   subtitle?: string;
   children: React.ReactNode;
   maxWidthClass?: string;

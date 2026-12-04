@@ -1,17 +1,18 @@
 import { Bell, CheckCheck, Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { isNotificationVisibleToUser } from '../../auth/permissions';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
 import { formatDateTime } from '../../utils/format';
 
 export function NotificationsPage() {
   const { t } = useTranslation();
-  const { state, currentRole, language, markNotificationRead, markAllNotificationsRead } =
+  const { state, currentRole, currentUser, language, markNotificationRead, markAllNotificationsRead } =
     useHarvestFlow();
 
   const isAdmin = currentRole === 'admin';
-  const notifications = isAdmin
-    ? state.notifications
-    : state.notifications.filter((n) => n.targetRole === currentRole);
+  const notifications = state.notifications.filter((n) =>
+    isNotificationVisibleToUser(n, currentRole, currentUser.id),
+  );
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 

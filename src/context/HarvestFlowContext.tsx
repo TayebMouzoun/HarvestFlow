@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useTranslation } from 'react-i18next';
 import {
   canPerform,
+  isNotificationVisibleToUser,
   type DepartmentKey,
   type NavTabId,
   type Permission,
@@ -417,7 +418,9 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       return;
     }
 
-    const relevant = incoming.filter((n) => !n.isRead && n.targetRole === currentRole);
+    const relevant = incoming.filter(
+      (n) => !n.isRead && isNotificationVisibleToUser(n, currentRole, currentUser.id),
+    );
     if (relevant.length === 0) return;
 
     const reminders = relevant.filter((n) => n.type === 'harvest_reminder');
@@ -915,6 +918,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
         priority: input.priority === 'urgent' ? 'Urgent' : 'Normal',
       },
       orderId: newOrder.id,
+      actorId: currentUser.id,
       isRead: false,
       createdAt: now,
     };
@@ -1057,6 +1061,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           totalQty: targetOrder.quantityKg,
         },
         orderId,
+        actorId: currentUser.id,
         isRead: false,
         createdAt: now,
       });
@@ -1122,6 +1127,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
         product: targetOrder.product,
       },
       orderId,
+      actorId: currentUser.id,
       isRead: false,
       createdAt: now,
     };
@@ -1282,6 +1288,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           totalQty: targetOrder.quantityKg,
         },
         orderId,
+        actorId: currentUser.id,
         isRead: false,
         createdAt: now,
       });
@@ -1348,6 +1355,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
         product: targetOrder.product,
       },
       orderId,
+      actorId: currentUser.id,
       isRead: false,
       createdAt: now,
     };
@@ -1454,6 +1462,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
         },
         orderId: order.id,
         allocationId: alloc.id,
+        actorId: currentUser.id,
         isRead: false,
         createdAt: now,
       });
@@ -1475,6 +1484,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
         },
         orderId: order.id,
         allocationId: alloc.id,
+        actorId: currentUser.id,
         isRead: false,
         createdAt: now,
       });
@@ -1598,6 +1608,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
             },
             orderId: order.id,
             allocationId: alloc.id,
+            actorId: currentUser.id,
             isRead: false,
             createdAt: now,
           },
@@ -1850,6 +1861,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           product: targetOrder.product,
         },
         orderId: targetOrder.id,
+        actorId: currentUser.id,
         isRead: false,
         createdAt: now,
       });
@@ -1916,6 +1928,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
         product: order.product,
       },
       orderId: order.id,
+      actorId: currentUser.id,
       isRead: false,
       createdAt: now,
     };
@@ -2022,6 +2035,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       messageKey: 'notifications.types.sourcing_shortfall_body',
       params: { ref: order.reference, product: order.product, note: cleanNote },
       orderId: order.id,
+      actorId: currentUser.id,
       isRead: false,
       createdAt: now,
     }));
@@ -2110,6 +2124,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       },
       orderId: order.id,
       allocationId: alloc.id,
+      actorId: currentUser.id,
       isRead: false,
       createdAt: now,
     };
@@ -2214,6 +2229,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           messageKey: 'notifications.types.order_completed_body',
           params: { ref: order.reference, product: order.product, qty: order.quantityKg },
           orderId: order.id,
+          actorId: currentUser.id,
           isRead: false,
           createdAt: now,
         });
@@ -2323,6 +2339,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
           messageKey: 'notifications.types.order_completed_body',
           params: { ref: order.reference, product: order.product, qty: order.quantityKg },
           orderId: order.id,
+          actorId: currentUser.id,
           isRead: false,
           createdAt: now,
         });

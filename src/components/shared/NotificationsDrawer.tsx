@@ -1,5 +1,6 @@
 import { Bell, CheckCheck, Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { isNotificationVisibleToUser } from '../../auth/permissions';
 import { useHarvestFlow } from '../../context/HarvestFlowContext';
 import { formatDateTime } from '../../utils/format';
 import { ModalDialog } from '../ui/ModalDialog';
@@ -11,13 +12,13 @@ interface NotificationsDrawerProps {
 
 export function NotificationsDrawer({ open, onClose }: NotificationsDrawerProps) {
   const { t } = useTranslation();
-  const { state, currentRole, language, markNotificationRead, markAllNotificationsRead } =
+  const { state, currentRole, currentUser, language, markNotificationRead, markAllNotificationsRead } =
     useHarvestFlow();
 
   const isAdmin = currentRole === 'admin';
-  const roleNotifications = isAdmin
-    ? state.notifications
-    : state.notifications.filter((n) => n.targetRole === currentRole);
+  const roleNotifications = state.notifications.filter((n) =>
+    isNotificationVisibleToUser(n, currentRole, currentUser.id),
+  );
   const unreadCount = roleNotifications.filter((n) => !n.isRead).length;
 
   const severityStyles = {

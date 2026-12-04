@@ -647,4 +647,25 @@ export const es: TranslationDict = {
     addedToast: 'Nota añadida.',
     readOnlyNotice: 'Solo lectura: puedes consultar las notas sin añadir nuevas.',
   },
+  whatsNew: {
+    title: 'Novedades V2.0',
+    date: '04 dic. 2026',
+    subtitle: 'Mejoras pensadas para facilitar tu seguimiento diario.',
+    cascadeTitle: 'Nuevos roles: Productores y Compras',
+    cascadeWhy:
+      'Para evitar bloqueos cuando un pedido supera la capacidad de nuestras fincas propias:',
+    cascadeStep1:
+      'Fincas propias asignan su cosecha y transfieren el resto a Productores.',
+    cascadeStep2:
+      'Productores cubren su parte y transfieren el saldo pendiente a Compras.',
+    cascadeStep3:
+      'Compras adquieren el faltante con uno o varios proveedores (entrega directa a Estación), o reportan un faltante.',
+    dashboardTitle: 'Panel más limpio',
+    dashboardDesc: 'Pedidos «En curso» mostrados por defecto y tarjetas simplificadas.',
+    stagesTitle: 'Estados en vivo más precisos',
+    stagesDesc: 'Consulta la etapa exacta: Por asignar, En recogida, En estación, etc.',
+    notesTitle: 'Notas de equipo por pedido',
+    notesDesc: 'Pulsa el icono de Notas junto a Historial para compartir comentarios.',
+    confirmButton: 'Entendido',
+  },
 };
