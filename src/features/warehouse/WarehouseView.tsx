@@ -6,7 +6,11 @@ import type { FarmAllocation, Order, PurchaseOrder } from '../../types/domain';
 import { formatDateTime, formatKg } from '../../utils/format';
 import { FarmTypeBadge, OrderStatusBadge, PriorityBadge } from '../../components/ui/Badges';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
-import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
+import {
+  OrderCommentsButton,
+  OrderHistoryModal,
+  type OrderModalTab,
+} from '../../components/shared/OrderHistoryModal';
 
 type DeliveryItem =
   | {
@@ -39,6 +43,11 @@ export function WarehouseView() {
 
   const [confirmItem, setConfirmItem] = useState<DeliveryItem | null>(null);
   const [historyOrder, setHistoryOrder] = useState<Order | null>(null);
+  const [historyTab, setHistoryTab] = useState<OrderModalTab>('timeline');
+  const openHistoryModal = (order: Order, tab: OrderModalTab = 'timeline') => {
+    setHistoryTab(tab);
+    setHistoryOrder(order);
+  };
 
   const { incoming, received } = useMemo(() => {
     const all: DeliveryItem[] = [];
@@ -153,14 +162,20 @@ export function WarehouseView() {
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setHistoryOrder(item.order)}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-900/12 px-3 text-xs font-semibold text-[#435349] hover:bg-emerald-50"
-                  >
-                    <History className="h-4 w-4" />
-                    {t('common.viewHistory')}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <OrderCommentsButton
+                      order={item.order}
+                      onClick={() => openHistoryModal(item.order, 'comments')}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openHistoryModal(item.order, 'timeline')}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-900/12 px-3 text-xs font-semibold text-[#435349] hover:bg-emerald-50"
+                    >
+                      <History className="h-4 w-4" />
+                      {t('common.viewHistory')}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-4 flex flex-col gap-3 border-t border-emerald-900/8 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -221,13 +236,20 @@ export function WarehouseView() {
                       <OrderStatusBadge status="completed" />
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setHistoryOrder(item.order)}
-                    className="text-xs font-semibold text-[#1b5e20] hover:underline"
-                  >
-                    {t('common.viewHistory')}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <OrderCommentsButton
+                      order={item.order}
+                      compact
+                      onClick={() => openHistoryModal(item.order, 'comments')}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openHistoryModal(item.order, 'timeline')}
+                      className="text-xs font-semibold text-[#1b5e20] hover:underline"
+                    >
+                      {t('common.viewHistory')}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -278,7 +300,11 @@ export function WarehouseView() {
         onCancel={() => setConfirmItem(null)}
       />
 
-      <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+      <OrderHistoryModal
+        order={historyOrder}
+        initialTab={historyTab}
+        onClose={() => setHistoryOrder(null)}
+      />
     </div>
   );
 }

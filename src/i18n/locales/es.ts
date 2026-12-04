@@ -636,4 +636,15 @@ export const es: TranslationDict = {
       admin_maintenance_disabled: 'Admin: modo mantenimiento desactivado',
     },
   },
+  comments: {
+    tabTimeline: 'Cronología',
+    tabNotes: 'Notas',
+    buttonLabel: 'Notas / Comentarios',
+    empty: 'No hay notas para este pedido.',
+    placeholder: 'Añadir una nota para el equipo…',
+    sendButton: 'Enviar',
+    sendingButton: 'Enviando…',
+    addedToast: 'Nota añadida.',
+    readOnlyNotice: 'Solo lectura: puedes consultar las notas sin añadir nuevas.',
+  },
 };

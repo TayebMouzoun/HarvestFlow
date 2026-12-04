@@ -21,7 +21,7 @@ import {
   PriorityBadge,
   ProgressBar,
 } from '../../components/ui/Badges';
-import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
+import { OrderHistoryModal, type OrderModalTab } from '../../components/shared/OrderHistoryModal';
 import { OrdersOverviewBoard } from '../../components/shared/OrdersOverviewBoard';
 
 interface KpiCardProps {
@@ -63,6 +63,11 @@ export function RoleDashboardView() {
   } = useHarvestFlow();
 
   const [historyOrder, setHistoryOrder] = useState<Order | null>(null);
+  const [historyTab, setHistoryTab] = useState<OrderModalTab>('timeline');
+  const openHistoryModal = (order: Order, tab: OrderModalTab = 'timeline') => {
+    setHistoryTab(tab);
+    setHistoryOrder(order);
+  };
 
   const unreadCount = state.notifications.filter(
     (n) => n.targetRole === currentRole && !n.isRead,
@@ -110,11 +115,15 @@ export function RoleDashboardView() {
         <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
-          onInspectHistory={setHistoryOrder}
+          onInspectHistory={openHistoryModal}
           onOpenWorkspace={() => setActiveTab('workspace')}
         />
 
-        <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+        <OrderHistoryModal
+          order={historyOrder}
+          initialTab={historyTab}
+          onClose={() => setHistoryOrder(null)}
+        />
       </div>
     );
   }
@@ -300,11 +309,15 @@ export function RoleDashboardView() {
         <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
-          onInspectHistory={setHistoryOrder}
+          onInspectHistory={openHistoryModal}
           onOpenWorkspace={() => setActiveTab('workspace')}
         />
 
-        <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+        <OrderHistoryModal
+          order={historyOrder}
+          initialTab={historyTab}
+          onClose={() => setHistoryOrder(null)}
+        />
       </div>
     );
   }
@@ -483,11 +496,15 @@ export function RoleDashboardView() {
         <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
-          onInspectHistory={setHistoryOrder}
+          onInspectHistory={openHistoryModal}
           onOpenWorkspace={() => setActiveTab('workspace')}
         />
 
-        <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+        <OrderHistoryModal
+          order={historyOrder}
+          initialTab={historyTab}
+          onClose={() => setHistoryOrder(null)}
+        />
       </div>
     );
   }
@@ -628,11 +645,15 @@ export function RoleDashboardView() {
         <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
-          onInspectHistory={setHistoryOrder}
+          onInspectHistory={openHistoryModal}
           onOpenWorkspace={() => setActiveTab('workspace')}
         />
 
-        <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+        <OrderHistoryModal
+          order={historyOrder}
+          initialTab={historyTab}
+          onClose={() => setHistoryOrder(null)}
+        />
       </div>
     );
   }
@@ -755,10 +776,14 @@ export function RoleDashboardView() {
         <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={threshold}
-          onInspectHistory={setHistoryOrder}
+          onInspectHistory={openHistoryModal}
         />
 
-        <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+        <OrderHistoryModal
+          order={historyOrder}
+          initialTab={historyTab}
+          onClose={() => setHistoryOrder(null)}
+        />
       </div>
     );
   }
@@ -894,10 +919,14 @@ export function RoleDashboardView() {
       <OrdersOverviewBoard
         orders={state.orders}
         transportPrepThresholdPct={threshold}
-        onInspectHistory={setHistoryOrder}
+        onInspectHistory={openHistoryModal}
       />
 
-      <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+      <OrderHistoryModal
+        order={historyOrder}
+        initialTab={historyTab}
+        onClose={() => setHistoryOrder(null)}
+      />
     </div>
   );
 }

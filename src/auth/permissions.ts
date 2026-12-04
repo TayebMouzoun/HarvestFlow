@@ -2,6 +2,7 @@ import type { UserRole } from '../types/domain';
 
 export type Permission =
   | 'order.create'
+  | 'order.comment'
   | 'harvest.allocate'
   | 'harvest.start'
   | 'harvest.update_progress'
@@ -40,6 +41,7 @@ export type NavTabId =
 export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   admin: [
     'order.create',
+    'order.comment',
     'harvest.allocate',
     'harvest.start',
     'harvest.update_progress',
@@ -55,22 +57,24 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'admin.manage_users',
     'admin.switch_departments',
   ],
-  commercial: ['order.create'],
+  commercial: ['order.create', 'order.comment'],
   farm_coordinator: [
+    'order.comment',
     'harvest.allocate',
     'harvest.start',
     'harvest.update_progress',
     'harvest.trigger_reminders',
   ],
   producer_manager: [
+    'order.comment',
     'producer.allocate',
     'producer.start',
     'producer.update_progress',
     'harvest.trigger_reminders',
   ],
-  purchase_agent: ['purchase.manage'],
-  transport: ['transport.confirm_pickup'],
-  warehouse: ['warehouse.confirm_received'],
+  purchase_agent: ['order.comment', 'purchase.manage'],
+  transport: ['order.comment', 'transport.confirm_pickup'],
+  warehouse: ['order.comment', 'warehouse.confirm_received'],
   viewer: [],
 };
 

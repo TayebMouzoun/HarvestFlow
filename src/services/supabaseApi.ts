@@ -12,6 +12,7 @@ import type {
   HistoryEvent,
   Language,
   Order,
+  OrderComment,
   OrderPriority,
   PurchaseOrder,
   PurchaseOrderStatus,
@@ -168,6 +169,15 @@ interface OrderEventRow {
   occurred_at: string;
 }
 
+interface OrderCommentRow {
+  id: string;
+  order_id: string;
+  author_name: string;
+  author_role: UserRole;
+  body: string;
+  created_at: string;
+}
+
 function mapProfile(row: ProfileRow): DemoUser {
   return {
     id: row.id,
@@ -218,6 +228,7 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
     notifsRes,
     readsRes,
     eventsRes,
+    commentsRes,
   ] = await Promise.all([
     client
       .from('profiles')
@@ -237,6 +248,7 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
     client.from('notifications').select('*').order('created_at', { ascending: false }).limit(150),
     client.from('notification_reads').select('notification_id').eq('user_id', currentUser.id),
     client.from('order_events').select('*').order('occurred_at', { ascending: false }).limit(200),
+    client.from('order_comments').select('*').order('created_at', { ascending: true }),
   ]);
 
   if (farmsRes.error) throw farmsRes.error;
@@ -251,6 +263,14 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
   if (notifsRes.error) throw notifsRes.error;
   if (readsRes.error) throw readsRes.error;
   if (eventsRes.error) throw eventsRes.error;
+  if (
+    commentsRes.error &&
+    commentsRes.error.code !== '42P01' &&
+    commentsRes.error.code !== 'PGRST205' &&
+    !commentsRes.error.message.includes('does not exist')
+  ) {
+    throw commentsRes.error;
+  }
 
   const users: DemoUser[] =
     !profilesRes.error && profilesRes.data && profilesRes.data.length > 0
@@ -344,6 +364,20 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
     purchasesByOrder.set(row.order_id, arr);
   }
 
+  const commentsByOrder = new Map<string, OrderComment[]>();
+  for (const row of (commentsRes.data ?? []) as OrderCommentRow[]) {
+    const arr = commentsByOrder.get(row.order_id) ?? [];
+    arr.push({
+      id: row.id,
+      orderId: row.order_id,
+      authorName: row.author_name,
+      authorRole: row.author_role,
+      body: row.body,
+      createdAt: row.created_at,
+    });
+    commentsByOrder.set(row.order_id, arr);
+  }
+
   const orders: Order[] = ((ordersRes.data ?? []) as OrderRow[]).map((o) => ({
     id: o.id,
     reference: o.reference,
@@ -368,6 +402,7 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
     shortfallNote: o.shortfall_note ?? undefined,
     allocations: allocsByOrder.get(o.id) ?? [],
     purchases: purchasesByOrder.get(o.id) ?? [],
+    comments: commentsByOrder.get(o.id) ?? [],
   }));
 
   const readIds = new Set(
@@ -508,6 +543,15 @@ export async function rpcFlagPurchaseShortfall(orderId: string, note: string): P
   const { error } = await client.rpc('rpc_flag_purchase_shortfall', {
     p_order_id: orderId,
     p_note: note,
+  });
+  if (error) throw error;
+}
+
+export async function rpcAddOrderComment(orderId: string, body: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.rpc('rpc_add_order_comment', {
+    p_order_id: orderId,
+    p_body: body,
   });
   if (error) throw error;
 }

@@ -25,7 +25,7 @@ import type { DemoUser, Farm, FarmType, Language, Order, UserRole } from '../../
 import { FarmTypeBadge } from '../../components/ui/Badges';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { ModalDialog } from '../../components/ui/ModalDialog';
-import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
+import { OrderHistoryModal, type OrderModalTab } from '../../components/shared/OrderHistoryModal';
 import { OrdersOverviewBoard } from '../../components/shared/OrdersOverviewBoard';
 import { CommercialView } from '../commercial/CommercialView';
 import { FarmCoordinatorView } from '../harvest/FarmCoordinatorView';
@@ -82,6 +82,11 @@ export function AdminView({ mode }: { mode: AdminMode }) {
   } = useHarvestFlow();
 
   const [historyOrder, setHistoryOrder] = useState<Order | null>(null);
+  const [historyTab, setHistoryTab] = useState<OrderModalTab>('timeline');
+  const openHistoryModal = (order: Order, tab: OrderModalTab = 'timeline') => {
+    setHistoryTab(tab);
+    setHistoryOrder(order);
+  };
   const [maintConfirmTarget, setMaintConfirmTarget] = useState<boolean | null>(null);
   const [maintBusy, setMaintBusy] = useState(false);
 
@@ -363,11 +368,15 @@ export function AdminView({ mode }: { mode: AdminMode }) {
         <OrdersOverviewBoard
           orders={state.orders}
           transportPrepThresholdPct={state.settings.transportPrepThresholdPct}
-          onInspectHistory={setHistoryOrder}
+          onInspectHistory={openHistoryModal}
           title={t('nav.orders')}
         />
 
-        <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+        <OrderHistoryModal
+          order={historyOrder}
+          initialTab={historyTab}
+          onClose={() => setHistoryOrder(null)}
+        />
       </div>
     );
   }

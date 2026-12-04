@@ -13,6 +13,7 @@ import {
   fetchWorkspaceSnapshot,
   invokeAdminManageUsers,
   rpcAddPurchaseOrder,
+  rpcAddOrderComment,
   rpcAdminAddFarm,
   rpcAdminSetMaintenanceMode,
   rpcAdminToggleFarmActive,
@@ -48,6 +49,7 @@ import type {
   HistoryEvent,
   Language,
   Order,
+  OrderComment,
   OrderPriority,
   PurchaseOrder,
   UserRole,
@@ -176,6 +178,7 @@ interface HarvestFlowContextValue {
   dispatchPurchaseToStation: (purchaseId: string) => void;
   deletePurchaseOrder: (purchaseId: string) => void;
   flagPurchaseShortfall: (orderId: string, note: string) => Promise<ActionResult>;
+  addOrderComment: (orderId: string, body: string) => Promise<ActionResult>;
   confirmPickupDone: (orderId: string, allocationId: string) => void;
   confirmWarehouseReceived: (orderId: string, allocationId: string) => void;
   confirmPurchaseReceived: (orderId: string, purchaseId: string) => void;
@@ -233,6 +236,7 @@ function loadDemoState(): HarvestFlowState {
           forwardedToProducerKg: Number(o.forwardedToProducerKg ?? 0),
           forwardedToPurchaseKg: Number(o.forwardedToPurchaseKg ?? 0),
           purchases: Array.isArray(o.purchases) ? o.purchases : [],
+          comments: Array.isArray(o.comments) ? o.comments : [],
           allocations: Array.isArray(o.allocations)
             ? o.allocations.map((a) => ({
                 ...a,
@@ -579,6 +583,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notification_reads' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_events' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_comments' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRefresh)
       .subscribe();
 
@@ -2033,6 +2038,45 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     pushToast(t('purchase.shortfallSentToast'), 'warning');
     return { ok: true };
   };
+
+  const addOrderComment = async (orderId: string, body: string): Promise<ActionResult> => {
+    if (!guardPermission('order.comment')) return { ok: false };
+    const cleanBody = body.trim();
+    const order = state.orders.find((o) => o.id === orderId);
+    if (!order || !cleanBody) return { ok: false };
+
+    if (backendMode === 'supabase') {
+      try {
+        await rpcAddOrderComment(orderId, cleanBody);
+        pushToast(t('comments.addedToast'), 'success');
+        await refreshSupabaseData();
+        return { ok: true };
+      } catch (err) {
+        handleSupabaseMutationError(err);
+        return { ok: false, errorMessage: extractErrorMessage(err) };
+      }
+    }
+
+    const now = new Date().toISOString();
+    const newComment: OrderComment = {
+      id: makeId('cmt'),
+      orderId: order.id,
+      authorName: currentUser.name,
+      authorRole: currentUser.role,
+      body: cleanBody,
+      createdAt: now,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === orderId ? { ...o, comments: [...(o.comments ?? []), newComment] } : o,
+      ),
+    }));
+
+    pushToast(t('comments.addedToast'), 'success');
+    return { ok: true };
+  };
   const confirmPickupDone = (orderId: string, allocationId: string) => {
     if (!guardPermission('transport.confirm_pickup')) return;
     const order = state.orders.find((o) => o.id === orderId);
@@ -2877,6 +2921,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       dispatchPurchaseToStation,
       deletePurchaseOrder,
       flagPurchaseShortfall,
+      addOrderComment,
       confirmPickupDone,
       confirmWarehouseReceived,
       confirmPurchaseReceived,

@@ -634,6 +634,17 @@ export const fr = {
       admin_maintenance_disabled: 'Admin : mode maintenance désactivé',
     },
   },
+  comments: {
+    tabTimeline: 'Chronologie',
+    tabNotes: 'Notes',
+    buttonLabel: 'Notes / Commentaires',
+    empty: 'Aucune note pour cette commande.',
+    placeholder: 'Ajouter une note pour l’équipe…',
+    sendButton: 'Envoyer',
+    sendingButton: 'Envoi…',
+    addedToast: 'Note ajoutée.',
+    readOnlyNotice: 'Lecture seule : vous pouvez consulter les notes sans en ajouter.',
+  },
 };
 
 export type TranslationDict = typeof fr;

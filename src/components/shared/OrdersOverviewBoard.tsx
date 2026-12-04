@@ -28,6 +28,7 @@ import {
   ProgressBar,
   SourcingBreakdownBar,
 } from '../ui/Badges';
+import { OrderCommentsButton, type OrderModalTab } from './OrderHistoryModal';
 
 export function computeOrderProgressPct(order: Order): number {
   if (order.status === 'completed') return 100;
@@ -60,7 +61,7 @@ export function computeOrderProgressPct(order: Order): number {
 interface OrdersOverviewBoardProps {
   orders: Order[];
   transportPrepThresholdPct: number;
-  onInspectHistory: (order: Order) => void;
+  onInspectHistory: (order: Order, tab?: OrderModalTab) => void;
   onOpenWorkspace?: () => void;
   title?: string;
 }
@@ -451,9 +452,14 @@ export function OrdersOverviewBoard({
                       </button>
                     )}
 
+                    <OrderCommentsButton
+                      order={order}
+                      onClick={() => onInspectHistory(order, 'comments')}
+                    />
+
                     <button
                       type="button"
-                      onClick={() => onInspectHistory(order)}
+                      onClick={() => onInspectHistory(order, 'timeline')}
                       className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-emerald-900/12 bg-white px-2.5 text-xs font-semibold text-[#435349] transition hover:bg-emerald-50"
                     >
                       <History className="h-3.5 w-3.5" />

@@ -127,6 +127,16 @@ export interface Order {
   shortfallNote?: string;
   allocations: FarmAllocation[];
   purchases: PurchaseOrder[];
+  comments?: OrderComment[];
+}
+
+export interface OrderComment {
+  id: string;
+  orderId: string;
+  authorName: string;
+  authorRole: UserRole;
+  body: string;
+  createdAt: string;
 }
 
 export type NotificationType =

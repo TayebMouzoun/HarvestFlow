@@ -22,7 +22,11 @@ import {
 } from '../../components/ui/Badges';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
-import { OrderHistoryModal } from '../../components/shared/OrderHistoryModal';
+import {
+  OrderCommentsButton,
+  OrderHistoryModal,
+  type OrderModalTab,
+} from '../../components/shared/OrderHistoryModal';
 
 interface AllocationRow {
   farmId: string;
@@ -62,6 +66,11 @@ export function HarvestTierWorkspace({ tier }: { tier: FarmType }) {
   } | null>(null);
   const [correctionReason, setCorrectionReason] = useState('');
   const [historyOrder, setHistoryOrder] = useState<Order | null>(null);
+  const [historyTab, setHistoryTab] = useState<OrderModalTab>('timeline');
+  const openHistoryModal = (order: Order, tab: OrderModalTab = 'timeline') => {
+    setHistoryTab(tab);
+    setHistoryOrder(order);
+  };
 
   const activeFarms = useMemo(
     () => state.farms.filter((f) => f.isActive && f.farmType === tier),
@@ -292,14 +301,20 @@ export function HarvestTierWorkspace({ tier }: { tier: FarmType }) {
                       </h3>
                       {order.notes && <p className="mt-1.5 text-sm text-[#5a6b60]">{order.notes}</p>}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setHistoryOrder(order)}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-900/12 px-3 text-xs font-semibold text-[#435349] hover:bg-emerald-50"
-                    >
-                      <History className="h-4 w-4" />
-                      {t('common.viewHistory')}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <OrderCommentsButton
+                        order={order}
+                        onClick={() => openHistoryModal(order, 'comments')}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => openHistoryModal(order, 'timeline')}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-900/12 px-3 text-xs font-semibold text-[#435349] hover:bg-emerald-50"
+                      >
+                        <History className="h-4 w-4" />
+                        {t('common.viewHistory')}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="mt-3">
@@ -420,14 +435,20 @@ export function HarvestTierWorkspace({ tier }: { tier: FarmType }) {
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setHistoryOrder(order)}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-900/12 px-3 text-xs font-semibold text-[#435349] hover:bg-emerald-50"
-                    >
-                      <History className="h-4 w-4" />
-                      {t('common.viewHistory')}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <OrderCommentsButton
+                        order={order}
+                        onClick={() => openHistoryModal(order, 'comments')}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => openHistoryModal(order, 'timeline')}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-900/12 px-3 text-xs font-semibold text-[#435349] hover:bg-emerald-50"
+                      >
+                        <History className="h-4 w-4" />
+                        {t('common.viewHistory')}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="mt-3">
@@ -909,7 +930,11 @@ export function HarvestTierWorkspace({ tier }: { tier: FarmType }) {
         )}
       </ModalDialog>
 
-      <OrderHistoryModal order={historyOrder} onClose={() => setHistoryOrder(null)} />
+      <OrderHistoryModal
+        order={historyOrder}
+        initialTab={historyTab}
+        onClose={() => setHistoryOrder(null)}
+      />
     </div>
   );
 }
