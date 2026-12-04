@@ -66,7 +66,7 @@ export const es: TranslationDict = {
   roleDescriptions: {
     admin: 'Visión global, acceso a todos los departamentos, gestión de fincas, usuarios y ajustes.',
     commercial: 'Creación y seguimiento de pedidos de clientes (acceso solo comercial).',
-    farm_coordinator: 'Asignación de fincas propias, transferencia del resto a Productores y control de cosecha.',
+    farm_coordinator: 'Asignación de Fincas Nature Gro.., transferencia del resto a Productores y control de cosecha.',
     producer_manager: 'Gestión de cantidades transferidas en fincas Productores y envío de faltantes a Compras.',
     purchase_agent: 'Compra externa de cantidades faltantes a proveedores con entrega directa a estación.',
     transport: 'Seguimiento en vivo de cosechas (fincas y productores) y confirmación de recogidas.',
@@ -154,7 +154,7 @@ export const es: TranslationDict = {
   },
   sourcing: {
     title: 'Desglose de origen',
-    ownFarms: 'Fincas propias',
+    ownFarms: 'Fincas Nature Gro..',
     producerFarms: 'Productores',
     externalPurchase: 'Compra externa',
     uncovered: 'Pendiente',
@@ -446,9 +446,9 @@ export const es: TranslationDict = {
     farmCodeLabel: 'Código (opcional)',
     farmCodePlaceholder: 'ej. FRM-05',
     farmTypeLabel: 'Categoría de finca',
-    farmTypeOwn: 'Finca propia (Nature Growers)',
+    farmTypeOwn: 'Finca Nature Growers',
     farmTypeProducer: 'Productor (Alquiler / Externo)',
-    farmTypeOwnShort: 'Finca propia',
+    farmTypeOwnShort: 'Fincas Nature Gro..',
     farmTypeProducerShort: 'Productor',
     farmAddedToast: 'Finca «{{name}}» añadida.',
     farmUpdatedToast: 'Finca actualizada.',
@@ -561,7 +561,7 @@ export const es: TranslationDict = {
     pushTestBody: 'Las notificaciones funcionan correctamente en este dispositivo.',
     pushTestSentHint:
       'Notificación enviada. Si no aparece ningún aviso, revisa los ajustes de Notificaciones del sistema (Mac/Windows) y el modo No molestar.',
-    pushIosHint: 'En iPhone, añade la aplicación a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) para activar las notificaciones push.',
+    pushIosHint: 'En iPhone, abre la aplicación en Safari y pulsa Compartir → Añadir a pantalla de inicio para instalar la app y activar las notificaciones push.',
     pushNotSupported: 'Este navegador no admite notificaciones push.',
     types: {
       new_order_title: 'Nuevo pedido {{ref}}',
@@ -613,7 +613,7 @@ export const es: TranslationDict = {
       harvest_completed: '{{farm}}: cosecha completada (100%) - recordatorios detenidos',
       pickup_confirmed: '{{farm}}: recogida confirmada (Hecho)',
       warehouse_received: '{{farm}}: recepción en almacén confirmada (Recibido)',
-      forwarded_to_producer: 'Resto de {{qty}} kg transferido a Productores (Fincas propias: {{ownQty}} kg)',
+      forwarded_to_producer: 'Resto de {{qty}} kg transferido a Productores (Fincas Nature Gro..: {{ownQty}} kg)',
       producer_farms_allocated: 'Fincas de Productores seleccionadas y repartidas: {{summary}}',
       producer_harvest_started: 'Cosecha de Productores iniciada (recordatorios cada {{interval}} min)',
       forwarded_to_purchase: 'Resto de {{qty}} kg transferido a Compras (Productores: {{producerQty}} kg)',
@@ -653,9 +653,9 @@ export const es: TranslationDict = {
     subtitle: 'Mejoras pensadas para facilitar tu seguimiento diario.',
     cascadeTitle: 'Nuevos roles: Productores y Compras',
     cascadeWhy:
-      'Para evitar bloqueos cuando un pedido supera la capacidad de nuestras fincas propias:',
+      'Para evitar bloqueos cuando un pedido supera la capacidad de nuestras Fincas Nature Gro..:',
     cascadeStep1:
-      'Fincas propias asignan su cosecha y transfieren el resto a Productores.',
+      'Fincas Nature Gro.. asignan su cosecha y transfieren el resto a Productores.',
     cascadeStep2:
       'Productores cubren su parte y transfieren el saldo pendiente a Compras.',
     cascadeStep3:

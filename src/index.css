@@ -16,20 +16,7 @@
     background-color: var(--surface-canvas);
     color: var(--text-primary);
     -webkit-tap-highlight-color: transparent;
-  }
-
-  /* Prevent iOS Safari from auto-zooming on input focus (requires >= 16px on mobile) */
-  input,
-  select,
-  textarea {
-    font-size: 16px;
-  }
-  @media (min-width: 640px) {
-    input,
-    select,
-    textarea {
-      font-size: 0.875rem;
-    }
+    -webkit-text-size-adjust: 100%;
   }
 
   /* Modern native <dialog> scroll containment (prevents page scroll behind modal) */
@@ -44,14 +31,18 @@
     backdrop-filter: blur(3px);
   }
 
-  /* Never override closed dialog display; only style open dialogs */
+  /* Never override closed dialog display */
   dialog:not([open]) {
     display: none !important;
   }
+}
 
-  dialog[open] {
-    display: flex !important;
-    flex-direction: column;
+/* Unlayered mobile rule overrides Tailwind text-sm/text-xs utilities to prevent iOS Safari/Chrome input auto-zoom */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 

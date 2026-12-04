@@ -379,12 +379,18 @@ export function PurchaseAgentView() {
             )}
             <button
               type="button"
+              disabled={remainingToBuy <= 0}
               onClick={() => {
+                if (remainingToBuy <= 0) return;
                 setShortfallText('');
                 setShortfallError(null);
                 setShortfallOrder(order);
               }}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50/70 px-4 text-xs font-semibold text-red-800 transition hover:bg-red-100"
+              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-4 text-xs font-semibold transition ${
+                remainingToBuy <= 0
+                  ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400'
+                  : 'border-red-200 bg-red-50/70 text-red-800 hover:bg-red-100'
+              }`}
             >
               <AlertTriangle className="h-4 w-4" />
               {t('purchase.shortfallButton')}

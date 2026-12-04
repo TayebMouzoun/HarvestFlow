@@ -257,7 +257,12 @@ export async function fetchWorkspaceSnapshot(currentUser: DemoUser): Promise<Har
   if (settingsRes.error) throw settingsRes.error;
   if (ordersRes.error) throw ordersRes.error;
   if (allocsRes.error) throw allocsRes.error;
-  if (purchasesRes.error && !purchasesRes.error.message.includes('purchase_orders')) {
+  if (
+    purchasesRes.error &&
+    purchasesRes.error.code !== '42P01' &&
+    purchasesRes.error.code !== 'PGRST205' &&
+    !purchasesRes.error.message.includes('does not exist')
+  ) {
     throw purchasesRes.error;
   }
   if (progressRes.error) throw progressRes.error;

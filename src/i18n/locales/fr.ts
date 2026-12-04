@@ -64,7 +64,7 @@ export const fr = {
   roleDescriptions: {
     admin: 'Vue globale, accès à tous les départements, gestion des fermes, utilisateurs et paramètres.',
     commercial: 'Création et suivi des commandes clients (accès strictement commercial).',
-    farm_coordinator: 'Allocation des fermes propres, transfert du reste aux Producteurs et suivi récolte.',
+    farm_coordinator: 'Allocation des Fermes Nature Gro.., transfert du reste aux Producteurs et suivi récolte.',
     producer_manager: 'Prise en charge des quantités transférées sur les fermes Producteurs et transfert vers Achats.',
     purchase_agent: 'Achat externe des quantités manquantes auprès de fournisseurs et expédition directe vers la station.',
     transport: 'Suivi en temps réel des récoltes (fermes & producteurs) et confirmation des enlèvements.',
@@ -152,7 +152,7 @@ export const fr = {
   },
   sourcing: {
     title: 'Répartition des sources',
-    ownFarms: 'Fermes propres',
+    ownFarms: 'Fermes Nature Gro..',
     producerFarms: 'Producteurs',
     externalPurchase: 'Achat externe',
     uncovered: 'Non couvert',
@@ -444,9 +444,9 @@ export const fr = {
     farmCodeLabel: 'Code (optionnel)',
     farmCodePlaceholder: 'ex. FRM-05',
     farmTypeLabel: 'Catégorie de ferme',
-    farmTypeOwn: 'Ferme propre (Nature Growers)',
+    farmTypeOwn: 'Ferme Nature Growers',
     farmTypeProducer: 'Producteur (Location / Externe)',
-    farmTypeOwnShort: 'Ferme propre',
+    farmTypeOwnShort: 'Fermes Nature Gro..',
     farmTypeProducerShort: 'Producteur',
     farmAddedToast: 'Ferme « {{name}} » ajoutée.',
     farmUpdatedToast: 'Ferme mise à jour.',
@@ -559,7 +559,7 @@ export const fr = {
     pushTestBody: 'Les notifications fonctionnent correctement sur cet appareil.',
     pushTestSentHint:
       'Notification envoyée. Si aucune bannière n’apparaît, vérifiez les réglages Notifications de votre système (Mac/Windows) et le mode Ne pas déranger.',
-    pushIosHint: 'Sur iPhone, ajoutez l’application à l’écran d’accueil (Partager → Sur l’écran d’accueil) pour activer les notifications push.',
+    pushIosHint: 'Sur iPhone, ouvrez l’application dans Safari puis touchez Partager → Sur l’écran d’accueil pour installer l’application et activer les notifications push.',
     pushNotSupported: 'Notifications push non prises en charge par ce navigateur.',
     types: {
       new_order_title: 'Nouvelle commande {{ref}}',
@@ -611,7 +611,7 @@ export const fr = {
       harvest_completed: '{{farm}} : récolte terminée (100%) - rappels arrêtés',
       pickup_confirmed: '{{farm}} : enlèvement confirmé (Fait)',
       warehouse_received: '{{farm}} : réception entrepôt confirmée (Reçu)',
-      forwarded_to_producer: 'Reste de {{qty}} kg transféré au Responsable Producteurs (Fermes propres : {{ownQty}} kg)',
+      forwarded_to_producer: 'Reste de {{qty}} kg transféré au Responsable Producteurs (Fermes Nature Gro.. : {{ownQty}} kg)',
       producer_farms_allocated: 'Fermes Producteurs sélectionnées et réparties : {{summary}}',
       producer_harvest_started: 'Récolte Producteurs démarrée (rappels toutes les {{interval}} min)',
       forwarded_to_purchase: 'Reste de {{qty}} kg transféré au Responsable Achats (Producteurs : {{producerQty}} kg)',
@@ -653,7 +653,7 @@ export const fr = {
     cascadeWhy:
       'Pour éviter tout blocage lorsqu’une commande dépasse la capacité de nos propres fermes :',
     cascadeStep1:
-      'Fermes propres affectent leur récolte et transfèrent le reste aux Producteurs.',
+      'Fermes Nature Gro.. affectent leur récolte et transfèrent le reste aux Producteurs.',
     cascadeStep2:
       'Producteurs couvrent leur part et transfèrent le solde aux Achats.',
     cascadeStep3:

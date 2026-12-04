@@ -2001,6 +2001,8 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     const cleanNote = note.trim();
     const order = state.orders.find((o) => o.id === orderId);
     if (!order || !cleanNote) return { ok: false };
+    const bought = order.purchases.reduce((sum, p) => sum + p.quantityKg, 0);
+    if (bought >= order.forwardedToPurchaseKg) return { ok: false };
 
     if (backendMode === 'supabase') {
       try {

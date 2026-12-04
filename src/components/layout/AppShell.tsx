@@ -93,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ).length;
 
   return (
-    <div className="min-h-dvh bg-[#f6f9f6] pb-24 lg:pb-10">
+    <div className="min-h-dvh max-w-full overflow-x-hidden bg-[#f6f9f6] pb-24 lg:pb-10">
       {/* Clearly separated Development / Demo Role Switcher Strip (Demo mode ONLY) */}
       {isDemoMode && showDemoBar && (
         <div
@@ -209,7 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Real Application Header */}
-      <header className="sticky top-0 z-30 border-b border-emerald-900/10 bg-white/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-emerald-900/10 bg-white/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           {/* Company Brand Logo + Authorized Role Label */}
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
