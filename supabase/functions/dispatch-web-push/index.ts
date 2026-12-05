@@ -170,11 +170,14 @@ Deno.serve(async (req) => {
 
     webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
 
-    // Operational roles receive notifications targeted at them; Admins receive all operational alerts.
+    // Operational roles receive notifications targeted at them (farm_coordinator also manages Producteurs);
+    // Admins receive all operational alerts.
     const roleFilter =
       record.target_role === 'admin'
         ? 'role.eq.admin'
-        : `role.eq.${record.target_role},role.eq.admin`;
+        : record.target_role === 'producer_manager'
+          ? 'role.eq.producer_manager,role.eq.farm_coordinator,role.eq.admin'
+          : `role.eq.${record.target_role},role.eq.admin`;
 
     const { data: recipients, error: recipientsError } = await adminClient
       .from('profiles')

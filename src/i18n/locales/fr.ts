@@ -64,8 +64,8 @@ export const fr = {
   roleDescriptions: {
     admin: 'Vue globale, accès à tous les départements, gestion des fermes, utilisateurs et paramètres.',
     commercial: 'Création et suivi des commandes clients (accès strictement commercial).',
-    farm_coordinator: 'Allocation des Fermes Nature Gro.., transfert du reste aux Producteurs et suivi récolte.',
-    producer_manager: 'Prise en charge des quantités transférées sur les fermes Producteurs et transfert vers Achats.',
+    farm_coordinator: 'Gestion des Fermes Nature Gro.. et Producteurs, suivi récolte et transfert vers Achats.',
+    producer_manager: 'Gestion secondaire des fermes Producteurs et transfert du reste vers Achats.',
     purchase_agent: 'Achat externe des quantités manquantes auprès de fournisseurs et expédition directe vers la station.',
     transport: 'Suivi en temps réel des récoltes (fermes & producteurs) et confirmation des enlèvements.',
     warehouse: 'Suivi des arrivages fermes, producteurs et achats directs, et confirmation des réceptions.',

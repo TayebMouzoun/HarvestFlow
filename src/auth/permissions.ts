@@ -64,6 +64,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'harvest.start',
     'harvest.update_progress',
     'harvest.trigger_reminders',
+    'producer.allocate',
+    'producer.start',
+    'producer.update_progress',
   ],
   producer_manager: [
     'order.comment',
@@ -93,7 +96,10 @@ export function isNotificationVisibleToUser(
 ): boolean {
   if (role === 'admin') return true;
   if (role === 'viewer') return false;
-  if (notification.targetRole !== role) return false;
+  const matchesRole =
+    notification.targetRole === role ||
+    (role === 'farm_coordinator' && notification.targetRole === 'producer_manager');
+  if (!matchesRole) return false;
   if (notification.actorId && notification.actorId === userId) return false;
   return true;
 }

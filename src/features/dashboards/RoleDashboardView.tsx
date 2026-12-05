@@ -129,22 +129,35 @@ export function RoleDashboardView() {
     );
   }
 
-  // FARM COORDINATOR (JUAN) DASHBOARD
+  // FARM COORDINATOR (JUAN - Own Farms + Producteurs) DASHBOARD
   if (currentRole === 'farm_coordinator') {
-    const pendingAllocation = state.orders.filter((o) => {
+    const pendingOwn = state.orders.filter((o) => {
       if (o.status === 'completed' || o.harvestStartedAt) return false;
       const ownAllocs = o.allocations.filter((a) => a.allocationTier === 'own');
       return ownAllocs.length === 0 && o.forwardedToProducerKg === 0;
     });
-    const readyToStart = state.orders.filter((o) => {
+    const pendingProducer = state.orders.filter((o) => {
+      if (o.status === 'completed' || o.producerHarvestStartedAt || o.forwardedToProducerKg <= 0) {
+        return false;
+      }
+      const prodAllocs = o.allocations.filter((a) => a.allocationTier === 'producer');
+      return prodAllocs.length === 0 && o.forwardedToPurchaseKg === 0;
+    });
+
+    const readyOwn = state.orders.filter((o) => {
       if (o.status === 'completed' || o.harvestStartedAt) return false;
       return o.allocations.some((a) => a.allocationTier === 'own');
     });
+    const readyProducer = state.orders.filter((o) => {
+      if (o.status === 'completed' || o.producerHarvestStartedAt) return false;
+      return o.allocations.some((a) => a.allocationTier === 'producer');
+    });
+
     const activeHarvestItems = state.orders
       .filter((o) => o.status === 'in_progress')
       .flatMap((order) =>
         order.allocations
-          .filter((a) => a.allocationTier === 'own' && a.harvestStatus === 'in_progress')
+          .filter((a) => a.harvestStatus === 'in_progress')
           .map((alloc) => ({
             order,
             alloc,
@@ -152,7 +165,14 @@ export function RoleDashboardView() {
           })),
       );
 
-    const attentionOrders = [...pendingAllocation, ...readyToStart];
+    const pendingTotal = pendingOwn.length + pendingProducer.length;
+    const readyTotal = readyOwn.length + readyProducer.length;
+    const attentionItems = [
+      ...pendingOwn.map((order) => ({ order, tier: 'own' as const, isReady: false })),
+      ...pendingProducer.map((order) => ({ order, tier: 'producer' as const, isReady: false })),
+      ...readyOwn.map((order) => ({ order, tier: 'own' as const, isReady: true })),
+      ...readyProducer.map((order) => ({ order, tier: 'producer' as const, isReady: true })),
+    ];
 
     return (
       <div className="space-y-6">
@@ -187,12 +207,12 @@ export function RoleDashboardView() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <KpiCard
             label={t('dashboard.kpis.pendingAllocation')}
-            value={pendingAllocation.length}
-            tone={pendingAllocation.length > 0 ? 'amber' : 'default'}
+            value={pendingTotal}
+            tone={pendingTotal > 0 ? 'amber' : 'default'}
           />
           <KpiCard
             label={t('dashboard.kpis.readyToStart')}
-            value={readyToStart.length}
+            value={readyTotal}
             tone="default"
           />
           <KpiCard
@@ -207,8 +227,8 @@ export function RoleDashboardView() {
           />
         </div>
 
-        {/* Orders needing Juan's setup/start */}
-        {attentionOrders.length > 0 && (
+        {/* Orders needing Juan's setup/start across Own Farms & Producteurs */}
+        {attentionItems.length > 0 && (
           <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-2xs">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-[#1a241e]">{t('harvest.pendingTitle')}</h2>
@@ -223,20 +243,24 @@ export function RoleDashboardView() {
             </div>
 
             <div className="mt-4 divide-y divide-emerald-900/8">
-              {attentionOrders.map((order) => (
+              {attentionItems.map(({ order, tier, isReady }) => (
                 <div
-                  key={order.id}
+                  key={`${order.id}-${tier}`}
                   className="flex flex-wrap items-center justify-between gap-3 py-3"
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-[#1b5e20]">{order.reference}</span>
+                      <FarmTypeBadge farmType={tier} />
                       <PriorityBadge priority={order.priority} />
                       <OrderStatusBadge status={order.status} order={order} />
                     </div>
                     <p className="mt-1 text-sm text-[#1a241e]">
                       <strong className="font-bold text-[#111c15]">{order.product}</strong> ·{' '}
-                      {formatKg(order.quantityKg, language)}
+                      {formatKg(
+                        tier === 'producer' ? order.forwardedToProducerKg : order.quantityKg,
+                        language,
+                      )}
                     </p>
                   </div>
                   <button
@@ -244,9 +268,13 @@ export function RoleDashboardView() {
                     onClick={() => setActiveTab('workspace')}
                     className="rounded-xl bg-[#1b5e20] px-4 py-2 text-xs font-semibold text-white hover:bg-[#144718]"
                   >
-                    {order.status === 'pending_allocation'
-                      ? t('harvest.allocateButton')
-                      : t('harvest.startHarvestButton')}
+                    {!isReady
+                      ? tier === 'producer'
+                        ? t('producer.allocateButton')
+                        : t('harvest.allocateButton')
+                      : tier === 'producer'
+                        ? t('producer.startHarvestButton')
+                        : t('harvest.startHarvestButton')}
                   </button>
                 </div>
               ))}
@@ -281,6 +309,7 @@ export function RoleDashboardView() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold text-[#1b5e20]">{order.reference}</span>
+                      <FarmTypeBadge farmType={alloc.allocationTier} />
                       <PriorityBadge priority={order.priority} />
                     </div>
                     <span className="text-base font-bold text-[#1b5e20]">

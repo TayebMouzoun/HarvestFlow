@@ -1698,7 +1698,6 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
       if (order.status !== 'in_progress') continue;
       for (const alloc of order.allocations) {
         if (alloc.harvestStatus !== 'in_progress' || alloc.currentProgressPct >= 100) continue;
-        if (currentRole === 'farm_coordinator' && alloc.allocationTier !== 'own') continue;
         if (currentRole === 'producer_manager' && alloc.allocationTier !== 'producer') continue;
         activeItems.push({ order, alloc });
       }
@@ -2871,11 +2870,16 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
   };
 
   const markAllNotificationsRead = (role: UserRole | 'all') => {
+    const matchesTarget = (n: AppNotification) =>
+      role === 'all' ||
+      n.targetRole === role ||
+      (role === 'farm_coordinator' && n.targetRole === 'producer_manager');
+
     if (backendMode === 'supabase') {
       setState((prev) => ({
         ...prev,
         notifications: prev.notifications.map((n) =>
-          role === 'all' || n.targetRole === role ? { ...n, isRead: true } : n,
+          matchesTarget(n) ? { ...n, isRead: true } : n,
         ),
       }));
       void rpcMarkAllNotificationsRead().catch(() => void refreshSupabaseData());
@@ -2885,7 +2889,7 @@ export function HarvestFlowProvider({ children }: { children: React.ReactNode })
     setState((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) =>
-        role === 'all' || n.targetRole === role ? { ...n, isRead: true } : n,
+        matchesTarget(n) ? { ...n, isRead: true } : n,
       ),
     }));
   };

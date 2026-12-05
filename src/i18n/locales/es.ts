@@ -66,8 +66,8 @@ export const es: TranslationDict = {
   roleDescriptions: {
     admin: 'Visión global, acceso a todos los departamentos, gestión de fincas, usuarios y ajustes.',
     commercial: 'Creación y seguimiento de pedidos de clientes (acceso solo comercial).',
-    farm_coordinator: 'Asignación de Fincas Nature Gro.., transferencia del resto a Productores y control de cosecha.',
-    producer_manager: 'Gestión de cantidades transferidas en fincas Productores y envío de faltantes a Compras.',
+    farm_coordinator: 'Gestión de Fincas Nature Gro.. y Productores, control de cosecha y transferencia a Compras.',
+    producer_manager: 'Gestión secundaria de fincas Productores y envío de faltantes a Compras.',
     purchase_agent: 'Compra externa de cantidades faltantes a proveedores con entrega directa a estación.',
     transport: 'Seguimiento en vivo de cosechas (fincas y productores) y confirmación de recogidas.',
     warehouse: 'Seguimiento de entregas de fincas, productores y compras directas, y confirmación de recepciones.',
